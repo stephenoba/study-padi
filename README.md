@@ -49,6 +49,10 @@ Code changes in `backend/` and `frontend/src/` reload on their own, except in th
 
 **Stop it** with `docker compose down`. Your data is kept. `docker compose down --volumes` deletes it, along with uploaded files and the downloaded model.
 
+## The dashboard
+
+After signing in, the dashboard shows each course and how many of its files are ready, still being read, or failed. The numbers update by themselves while files are read. The menu lists every course from any page. On small screens it opens from the button at the top left.
+
 ## Notes and search
 
 Open a course and add PDF, DOCX or PPTX files, up to 50 MB each. The `worker` service reads each one, splits it into passages and stores their embeddings in Postgres. Search then finds the passages closest in meaning to a question.
@@ -107,12 +111,12 @@ pnpm build
 
 ## Run the end-to-end tests
 
-They use a real browser against the app started with `docker compose up`.
+They use real browsers against the app started with `docker compose up`.
 
 ```bash
 cd e2e
 pnpm install
-pnpm exec playwright install chromium
+pnpm exec playwright install chromium webkit
 pnpm exec playwright test
 ```
 

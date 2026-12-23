@@ -33,7 +33,7 @@ test('a visitor is sent to sign in, then back to the page they wanted', async ()
   const app = renderApp('/?view=due')
   await heading('Sign in')
   await fill(app, 'Sign in')
-  await heading('Your courses')
+  await heading('Dashboard')
   expect(app.router.state.location.search).toBe('?view=due')
   expect(calls.find((call) => call.key === 'POST /login')).toEqual({
     key: 'POST /login',
@@ -59,7 +59,7 @@ test('the page they wanted survives a trip through every signed-out page', async
   await follow('Back to sign in', 'Sign in')
   await follow('Create an account', 'Create your account')
   await fill(app, 'Create account')
-  await heading('Your courses')
+  await heading('Dashboard')
   expect(app.router.state.location.search).toBe('?view=due')
 })
 
@@ -78,7 +78,7 @@ test.each([
 test('someone signed in skips the sign-in page', async () => {
   fakeApi({ ...noCourses, 'GET /me': [200, ada] })
   renderApp('/login')
-  await heading('Your courses')
+  await heading('Dashboard')
   expect(screen.getByText(ada.email)).toBeInTheDocument()
 })
 
@@ -111,7 +111,7 @@ test('a late answer from before signing in or out is ignored', async () => {
 
   void app.client.refetchQueries({ queryKey: ['user'] })
   await fill(app, 'Sign in')
-  await heading('Your courses')
+  await heading('Dashboard')
   beforeSignIn.resolve(visitor)
   await settle()
   expect(screen.getByText(ada.email)).toBeInTheDocument()
@@ -252,7 +252,7 @@ test.each(['/', '/login'])('%s offers a retry when the server is down', async (p
   const app = renderApp(path)
   await heading("Can't load study_padi")
   await app.user.click(screen.getByRole('button', { name: 'Try again' }))
-  await heading('Your courses')
+  await heading('Dashboard')
 })
 
 test('an unknown address says so', async () => {
@@ -264,12 +264,12 @@ test('an unknown address says so', async () => {
 // Signing out
 
 test("signing out removes the last person's data", async () => {
-  fakeApi({ ...noCourses, 'GET /me': [200, ada], 'POST /logout': [204] })
+  const calls = fakeApi({ ...noCourses, 'GET /me': [200, ada], 'POST /logout': [204] })
   const app = renderApp('/')
-  await heading('Your courses')
-  app.client.setQueryData(['courses'], ['private notes'])
+  await screen.findByText('Add your first course')
   await app.user.click(screen.getByRole('button', { name: 'Sign out' }))
   await heading('Sign in')
+  expect(calls.filter((call) => call.key === 'GET /courses')).toHaveLength(1) // not asked again
   expect(app.client.getQueryData(['courses'])).toBeUndefined()
 })
 
@@ -333,7 +333,7 @@ test('the reset link leaves the address bar and still works', async () => {
     'POST /password-reset/confirm': [204],
   })
   const app = renderApp('/')
-  await heading('Your courses')
+  await heading('Dashboard')
   await act(() => app.router.navigate('/reset-password#uid=MQ&token=abc-123'))
   await waitFor(() => expect(app.router.state.location.hash).toBe(''))
   await app.user.type(screen.getByLabelText('New password'), 'a brand new one')
@@ -419,7 +419,7 @@ test('every page change puts focus on the new heading', async () => {
   await app.user.click(screen.getByRole('link', { name: 'Back to sign in' }))
   await heading('Sign in')
   await fill(app, 'Sign in')
-  expect(await heading('Your courses')).toHaveFocus()
+  expect(await heading('Dashboard')).toHaveFocus()
 })
 
 test('password managers are told what each field is for', async () => {

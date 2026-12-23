@@ -3,23 +3,23 @@ import { type ChangeEvent, type DragEvent, type FormEvent, useId, useRef, useSta
 import { Link, useParams } from 'react-router'
 
 import { ApiError, type Note } from '../api'
-import { AppPage } from '../AppPage'
-import { removeNote, useCourse, useNotes, useSearch } from '../notes'
+import { countFiles, removeNote, useCourse, useNotes, useSearch } from '../notes'
+import { PageHeading } from '../PageHeading'
 import { useUploads } from '../uploads'
-import { NotFound } from './Problem'
 
 export function Course() {
   const { id = '' } = useParams()
   // The key gives each course its own state, such as the search being typed.
-  return /^\d+$/.test(id) ? <CoursePage key={id} id={id} /> : <NotFound />
+  return /^\d+$/.test(id) ? <CoursePage key={id} id={id} /> : <NoCourse />
 }
 
 function CoursePage({ id }: { id: string }) {
   const { data: course, error, refetch } = useCourse(id)
 
-  if (error instanceof ApiError && error.status === 404) return <NotFound />
+  if (error instanceof ApiError && error.status === 404) return <NoCourse />
   return (
-    <AppPage title={course?.code ?? 'Course'}>
+    <>
+      <PageHeading>{course?.code ?? 'Course'}</PageHeading>
       {course ? (
         <>
           <p className="subtitle">{course.name}</p>
@@ -31,7 +31,18 @@ function CoursePage({ id }: { id: string }) {
         <p role="status">Loading…</p>
       )}
       <Link to="/">All courses</Link>
-    </AppPage>
+    </>
+  )
+}
+
+/** Unlike an unknown address, this keeps the menu, so the student can go straight on. */
+function NoCourse() {
+  return (
+    <>
+      <PageHeading>Page not found</PageHeading>
+      <p>The address may be mistyped, or the course is gone.</p>
+      <Link to="/">Go to your courses</Link>
+    </>
   )
 }
 
@@ -127,11 +138,10 @@ function summary(notes: Note[], ready: number): string {
   if (notes.length === 0) return 'Nothing here yet. Add notes to search them.'
   const reading = notes.filter((note) => note.status === 'processing').length
   const failed = notes.length - ready - reading
-  const files = (count: number) => (count === 1 ? '1 file' : `${count} files`)
   return [
-    reading > 0 && `Reading ${files(reading)}. This can take a few minutes.`,
-    ready > 0 && `${files(ready)} ready to search.`,
-    failed > 0 && `${files(failed)} couldn't be read.`,
+    reading > 0 && `Reading ${countFiles(reading)}. This can take a few minutes.`,
+    ready > 0 && `${countFiles(ready)} ready to search.`,
+    failed > 0 && `${countFiles(failed)} couldn't be read.`,
   ]
     .filter(Boolean)
     .join(' ')

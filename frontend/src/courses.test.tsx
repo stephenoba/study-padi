@@ -4,7 +4,8 @@ import { expect, test } from 'vitest'
 import { fakeApi, renderApp } from './test/app'
 
 const ada = { id: 1, email: 'ada@example.com' }
-const csc = { id: 1, code: 'CSC 201', name: 'Data Structures' }
+const noFiles = { files_ready: 0, files_processing: 0, files_failed: 0 }
+const csc = { id: 1, code: 'CSC 201', name: 'Data Structures', ...noFiles }
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
 
 async function add(app: ReturnType<typeof renderApp>, code: string, name: string) {
@@ -25,7 +26,7 @@ test('add a first course and see it listed', async () => {
   await app.user.click(screen.getByRole('link', { name: 'Add a course' }))
   expect(await heading('Add a course')).toHaveFocus()
   await add(app, 'csc 201', 'Data Structures')
-  expect(await heading('Your courses')).toHaveFocus()
+  expect(await heading('Dashboard')).toHaveFocus()
   expect(screen.queryByText('Add your first course')).not.toBeInTheDocument()
   slowList.resolve([200, [csc]])
   const item = await screen.findByRole('listitem')
@@ -72,7 +73,7 @@ test('a course saved late does not close a newly opened form', async () => {
 
 test('a code that is already used is explained on that field, keeping what was typed', async () => {
   const detail = 'You already have a course with this code.'
-  fakeApi({ 'GET /me': [200, ada], 'POST /courses': [409, { detail }] })
+  fakeApi({ 'GET /me': [200, ada], 'GET /courses': [200, []], 'POST /courses': [409, { detail }] })
   const app = renderApp('/courses/new')
   await add(app, 'CSC 201', 'Data Structures')
   await screen.findByRole('alert')
@@ -85,7 +86,8 @@ test('a code that is already used is explained on that field, keeping what was t
 
 test('if the session ends, adding a course goes through sign in and back', async () => {
   fakeApi({
-    'GET /me': [[200, ada], [401]],
+    'GET /me': [[200, ada], [200, ada], [401]],
+    'GET /courses': [200, []],
     'POST /courses': [401, { detail: 'Unauthorized' }],
     'POST /login': [200, ada],
   })

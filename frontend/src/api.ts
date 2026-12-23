@@ -9,6 +9,13 @@ export interface Course {
   name: string
 }
 
+/** A course in the list, with how many of its files are in each state. */
+export interface CourseSummary extends Course {
+  files_ready: number
+  files_processing: number
+  files_failed: number
+}
+
 export interface Note {
   id: number
   name: string
@@ -132,7 +139,7 @@ export async function confirmPasswordReset(data: { uid: string; token: string; p
   }
 }
 
-export const getCourses = async () => (await send('/courses')) as Course[]
+export const getCourses = async () => (await send('/courses')) as CourseSummary[]
 
 export async function createCourse(data: { code: string; name: string }) {
   try {

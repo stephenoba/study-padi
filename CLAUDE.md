@@ -37,7 +37,7 @@ What follows from that:
 - **Auth is Django sessions with email and password.** The browser holds an HttpOnly cookie, never a token in JavaScript.
 - **Endpoints are private by default.** A public one needs `auth=None`, or `auth=csrf_only` from `accounts/security.py` if it changes anything, because Ninja doesn't check CSRF without cookie auth. Add it to `test_only_known_endpoints_are_public`.
 - **The frontend calls the API on its own origin.** The Vite dev server proxies `/api`, so there is no CORS setup.
-- **Pages are private by default.** New ones go under `RequireUser` in `frontend/src/routes.tsx`. Calls to the API go through `frontend/src/api.ts`, which handles CSRF and turns failures into messages fit to show.
+- **Pages are private by default.** New ones go under `AppShell`, inside `RequireUser`, in `frontend/src/routes.tsx`, and start with `PageHeading`. The shell stays while pages change, so only its `Account` part may follow the session. Calls to the API go through `frontend/src/api.ts`, which handles CSRF and turns failures into messages fit to show.
 - **Server data lives in TanStack Query.** When the user changes, the cache is cleared and the page is rebuilt, so keep a student's data in the cache or in components under `RequireUser`, never in module variables or browser storage.
 - **Styling is plain CSS** in `frontend/src/index.css`, using the color variables at the top, which cover light and dark.
 - **Background jobs use Procrastinate**, in the same Postgres, so a job is saved or rolled back together with its data. Tasks live in an app's `tasks.py` and call plain functions. A task must be safe to run twice, and long work goes in small steps that queue the next one, so nobody waits behind one large file.
@@ -47,7 +47,7 @@ What follows from that:
 - **Lessons will use Ollama locally or GPT** with the student's own API key, stored encrypted and never returned or logged.
 - **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
-**Built:** upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning.
+**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning.
 
 **Planned next,** in this order. Nothing here is built yet.
 
@@ -86,7 +86,7 @@ pnpm build
 
 # end-to-end, from e2e/, with everything running through docker compose
 pnpm install
-pnpm exec playwright install chromium
+pnpm exec playwright install chromium webkit
 pnpm exec tsc
 pnpm exec playwright test
 ```
