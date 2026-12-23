@@ -17,6 +17,7 @@ from config.api import api
 PRODUCTION = {
     "DEBUG": "false",
     "SECRET_KEY": "k3" * 40 + "abcdefghijkl",
+    "ENCRYPTION_KEYS": "bm90LWEtcmVhbC1rZXktb25seS1mb3ItdGVzdHMhISE=",
     "ALLOWED_HOSTS": "api.example.com",
     "DATABASE_URL": "postgres://u:p@db.example.com/study_padi",
     "FRONTEND_URL": "https://example.com",
@@ -51,6 +52,20 @@ def test_production_refuses_to_start_without(missing: str) -> None:
     result = manage("check", **{**PRODUCTION, missing: ""})
     assert result.returncode != 0
     assert f"{missing} must be set when DEBUG is off" in result.stderr
+
+
+def test_production_refuses_a_malformed_encryption_key_without_showing_it() -> None:
+    result = manage("check", **{**PRODUCTION, "ENCRYPTION_KEYS": "not-a-fernet-key"})
+    assert result.returncode != 0
+    assert "ENCRYPTION_KEYS must be" in result.stderr
+    assert "not-a-fernet-key" not in result.stderr
+
+
+def test_production_refuses_the_public_encryption_key() -> None:
+    keys = f"{PRODUCTION['ENCRYPTION_KEYS']},{settings.LOCAL_ENCRYPTION_KEY}"
+    result = manage("check", **{**PRODUCTION, "ENCRYPTION_KEYS": keys})
+    assert result.returncode != 0
+    assert "which is public" in result.stderr
 
 
 def in_production(code: str, **env: str) -> str:

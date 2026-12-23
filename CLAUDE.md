@@ -35,6 +35,7 @@ What follows from that:
 
 - **Runs with one command.** Anyone can clone the repo and run `docker compose up`, with no `.env`, account or API key needed to start. Every new service goes in `docker-compose.yml` with working local defaults. A feature that needs an outside key must say so clearly when the key is missing, not stop the app from starting.
 - **Auth is Django sessions with email and password.** The browser holds an HttpOnly cookie, never a token in JavaScript.
+- **A request can say who its page was drawn for.** `frontend/src/api.ts` sends `X-User-Id`, and `SessionAuth` in `accounts/security.py` answers 401 if someone else has signed in since. Send it with anything that lists or saves a student's data without naming one of their courses.
 - **Endpoints are private by default.** A public one needs `auth=None`, or `auth=csrf_only` from `accounts/security.py` if it changes anything, because Ninja doesn't check CSRF without cookie auth. Add it to `test_only_known_endpoints_are_public`.
 - **The frontend calls the API on its own origin.** The Vite dev server proxies `/api`, so there is no CORS setup.
 - **Pages are private by default.** New ones go under `AppShell`, inside `RequireUser`, in `frontend/src/routes.tsx`, and start with `PageHeading`. The shell stays while pages change, so only its `Account` part may follow the session. Calls to the API go through `frontend/src/api.ts`, which handles CSRF and turns failures into messages fit to show.
@@ -44,16 +45,15 @@ What follows from that:
 - **One local embedding model serves everyone**, through Ollama, whichever model a student picks for lessons. Only `notes/embeddings.py` talks to it. Each passage records its model, and search never compares across models.
 - **Uploads are parsed in a separate, limited process** (`notes/extract.py`), which must not import Django or see the app's environment. The kind of a file comes from its content, never its name.
 - **Uploaded files go through Django's storage system**, on a local volume for now. Nothing serves them directly.
-- **Lessons will use Ollama locally or GPT** with the student's own API key, stored encrypted and never returned or logged.
+- **Lessons will use Ollama locally or GPT** with the student's own API key, stored encrypted and never returned or logged. The choice and the key live in `backend/ai/`. Only `ai/openai.py` talks to OpenAI, and its errors never carry the request, which holds the key.
 - **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
-**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning.
+**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning. A settings page where students save their own OpenAI API key and choose between Ollama and GPT, which nothing uses yet.
 
 **Planned next,** in this order. Nothing here is built yet.
 
-1. Students add their own GPT API key and choose between Ollama and GPT.
-2. The app builds lessons on demand from the notes, in small parts such as explanations and examples, then flash cards and questions.
-3. DOC and PPT files, converted with LibreOffice.
+1. The app builds lessons on demand from the notes, in small parts such as explanations and examples, then flash cards and questions.
+2. DOC and PPT files, converted with LibreOffice.
 
 The model uses the internet for extra material only when the student asks for it. Models must stay easy to swap and results easy to evaluate.
 

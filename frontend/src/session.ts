@@ -22,15 +22,11 @@ function dropOtherData(client: QueryClient, user: User | null) {
   })
 }
 
-/**
- * Fail if someone else has signed in since this page was drawn, perhaps in another window.
- * Call it between loading data and showing it. Failing with 401 makes the app look again.
- */
-export async function checkSameUser(client: QueryClient) {
-  const user = await getUser()
-  if (user?.id !== client.getQueryData<User | null>(KEY)?.id) {
-    throw new ApiError(401, 'Your session has changed.')
-  }
+/** Who the page on screen was drawn for. */
+export function currentUserId(client: QueryClient): number {
+  const user = client.getQueryData<User | null>(KEY)
+  if (!user) throw new ApiError(401, 'You were signed out.')
+  return user.id
 }
 
 /** Ask again who is signed in, unless that was moments ago. For when the page changes. */

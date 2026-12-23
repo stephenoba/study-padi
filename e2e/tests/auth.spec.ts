@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 
 import { checkPage, fill, heading, newEmail, PASSWORD, signUp } from './helpers.ts'
+import { clearRateLimits } from '../rate-limits.ts'
+
+test.beforeAll(clearRateLimits)
 
 /** Local emails are printed in the API's log. */
 async function resetLink(email: string): Promise<string> {

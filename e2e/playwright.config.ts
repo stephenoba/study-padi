@@ -3,7 +3,6 @@ import { defineConfig, devices } from '@playwright/test'
 // Runs against the app started with `docker compose up`.
 export default defineConfig({
   testDir: 'tests',
-  globalSetup: './global-setup.ts',
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   use: {

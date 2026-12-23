@@ -2,6 +2,7 @@ import { type QueryClient, useQuery } from '@tanstack/react-query'
 
 import { deleteNote, getCourse, getNotes, searchNotes, uploadNote } from './api'
 import { recountFiles } from './courses'
+import { currentUserId } from './session'
 
 const notesKey = (courseId: number) => ['course', courseId, 'notes']
 const searchKey = (courseId: number) => ['course', courseId, 'search']
@@ -28,7 +29,7 @@ export const useSearch = (courseId: number, question: string) =>
   })
 
 export async function addNote(client: QueryClient, courseId: number, file: File) {
-  await uploadNote(courseId, file)
+  await uploadNote(currentUserId(client), courseId, file)
   // A list requested before the upload would arrive without it.
   await client.cancelQueries({ queryKey: notesKey(courseId) })
   void client.invalidateQueries({ queryKey: notesKey(courseId) })
@@ -36,7 +37,7 @@ export async function addNote(client: QueryClient, courseId: number, file: File)
 }
 
 export async function removeNote(client: QueryClient, courseId: number, noteId: number) {
-  await deleteNote(courseId, noteId)
+  await deleteNote(currentUserId(client), courseId, noteId)
   // Passages from a deleted file must not stay on screen.
   void client.resetQueries({ queryKey: searchKey(courseId) })
   void recountFiles(client)

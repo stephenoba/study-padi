@@ -19,7 +19,7 @@ export const unexpectedRequests: string[] = []
  * A request without a reply fails the test, through the check in setup.ts.
  */
 export function fakeApi(replies: Record<string, Reply | Reply[]>) {
-  const calls: { key: string; body: unknown; csrf: string | null }[] = []
+  const calls: { key: string; body: unknown; csrf: string | null; user: string | null }[] = []
   const queues = new Map(
     Object.entries(replies).map(([key, value]) => [
       key,
@@ -34,7 +34,8 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
         : init.body
           ? JSON.parse(init.body as string)
           : undefined
-    calls.push({ key, body, csrf: new Headers(init.headers).get('X-CSRFToken') })
+    const headers = new Headers(init.headers)
+    calls.push({ key, body, csrf: headers.get('X-CSRFToken'), user: headers.get('X-User-Id') })
     if (key === 'GET /csrf') {
       document.cookie = 'csrftoken=test-token'
       return Response.json({ csrf_token: 'test-token' })
@@ -44,13 +45,13 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
     if (!reply) unexpectedRequests.push(key)
     const answer = (await reply) ?? 'offline'
     if (answer === 'offline') throw new TypeError('Failed to fetch')
-    const [status, data, headers] = answer
+    const [status, data, replyHeaders] = answer
     const session = queues.get('GET /me')
     if (status < 300 && session?.length === 1 && !(session[0] instanceof Promise)) {
       if (['POST /login', 'POST /signup'].includes(key)) session[0] = [200, data]
       if (key === 'POST /logout') session[0] = [401, { detail: 'Unauthorized' }]
     }
-    return new Response(data === undefined ? null : JSON.stringify(data), { status, headers })
+    return new Response(data === undefined ? null : JSON.stringify(data), { status, headers: replyHeaders })
   })
   return calls
 }

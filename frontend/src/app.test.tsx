@@ -39,6 +39,7 @@ test('a visitor is sent to sign in, then back to the page they wanted', async ()
     key: 'POST /login',
     body: { email: ada.email, password: 'a long password' },
     csrf: 'test-token',
+    user: null,
   })
 })
 

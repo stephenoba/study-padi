@@ -1,6 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { addCourse, checkPage, heading, main, newEmail, signUp } from './helpers.ts'
+import { clearRateLimits } from '../rate-limits.ts'
+
+test.beforeAll(clearRateLimits)
 
 /** A minimal PDF with one line of text on each page. */
 function pdf(...pages: string[]): Buffer {
