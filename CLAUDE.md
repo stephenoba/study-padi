@@ -29,9 +29,7 @@ What follows from that:
 | `backend/` | Django Ninja API, served under `/api/` | uv, pytest, ruff, mypy |
 | `frontend/` | React + TypeScript app | Vite, pnpm, Vitest, ESLint |
 | `e2e/` | End-to-end tests | Playwright, pnpm |
-| `docker-compose.yml` | The whole app for local use: `db` (Postgres) and `api` | Docker |
-
-`backend/` and `docker-compose.yml` exist. `frontend/` and `e2e/` don't yet, so their rows and commands are the target. The PR that scaffolds a part must make its commands work as written, or correct them here. Delete this paragraph once all four exist.
+| `docker-compose.yml` | The whole app for local use: `db` (Postgres), `api` and `web` | Docker |
 
 **Decided:**
 
@@ -39,6 +37,10 @@ What follows from that:
 - **Auth is Django sessions with email and password.** The browser holds an HttpOnly cookie, never a token in JavaScript.
 - **Endpoints are private by default.** A public one needs `auth=None`, or `auth=csrf_only` from `accounts/security.py` if it changes anything, because Ninja doesn't check CSRF without cookie auth. Add it to `test_only_known_endpoints_are_public`.
 - **The frontend calls the API on its own origin.** The Vite dev server proxies `/api`, so there is no CORS setup.
+- **Pages are private by default.** New ones go under `RequireUser` in `frontend/src/routes.tsx`. Calls to the API go through `frontend/src/api.ts`, which handles CSRF and turns failures into messages fit to show.
+- **Server data lives in TanStack Query.** When the user changes, the cache is cleared and the page is rebuilt, so keep a student's data in the cache or in components under `RequireUser`, never in module variables or browser storage.
+- **Styling is plain CSS** in `frontend/src/index.css`, using the color variables at the top, which cover light and dark.
+- **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
 **Not decided, ask before choosing:** AI provider and model, background jobs, file storage, hosting.
 
@@ -67,8 +69,10 @@ pnpm vitest run
 pnpm lint
 pnpm build
 
-# end-to-end, from e2e/, with backend and frontend running
+# end-to-end, from e2e/, with everything running through docker compose
 pnpm install
+pnpm exec playwright install chromium
+pnpm exec tsc
 pnpm exec playwright test
 ```
 
@@ -176,7 +180,7 @@ git worktree add --no-track -b feat/quiz-timer .worktrees/feat-quiz-timer "$BASE
 
 - `--no-track` stops the branch from tracking `main`.
 - One session per worktree. Leave the main checkout on `main` and don't work in it.
-- A worktree has no `.env` or installed packages. Set up its own, so parallel sessions don't collide. Compose already gives each worktree its own database. Set its ports with `DB_PORT` and `API_PORT`, and match `DATABASE_URL` in `backend/.env` to the `DB_PORT` you chose.
+- A worktree has no `.env` or installed packages. Set up its own, so parallel sessions don't collide. Compose already gives each worktree its own database. Set its ports with `DB_PORT`, `API_PORT` and `WEB_PORT`, and match `DATABASE_URL` in `backend/.env` to the `DB_PORT` you chose.
 
 **Update before a PR:** commit, then `git rebase "$BASE"`. If the branch is already pushed, run `git pull --rebase && git rebase "$BASE"` instead, which picks up anything a teammate pushed to it first. Re-run the checks if it brought in anything new. Resolve a conflict only when both sides are clear. Otherwise run `git rebase --abort` and ask.
 

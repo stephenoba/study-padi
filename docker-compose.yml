@@ -22,6 +22,7 @@ services:
     environment:
       DEBUG: "true"
       DATABASE_URL: postgres://study_padi:study_padi@db:5432/study_padi
+      FRONTEND_URL: http://localhost:${WEB_PORT:-5173}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
@@ -35,6 +36,27 @@ services:
         - python
         - -c
         - import urllib.request as r; r.urlopen('http://localhost:8000/api/health', timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  web:
+    build: ./frontend
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
+    volumes:
+      # Not the whole folder, which would hide the packages installed in the image.
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
       timeout: 5s
       retries: 12

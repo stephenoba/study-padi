@@ -27,7 +27,8 @@ def send_password_reset(user: User) -> None:
     reveals who has one. Move this to the job queue once the project has one: a thread
     doesn't retry, and is lost if the process stops.
     """
-    query = urlencode(
+    # After the # because browsers never send that part to a server, so it stays out of logs.
+    fragment = urlencode(
         {
             "uid": urlsafe_base64_encode(force_bytes(user.pk)),
             "token": default_token_generator.make_token(user),
@@ -37,7 +38,7 @@ def send_password_reset(user: User) -> None:
         subject="Reset your study_padi password",
         body=(
             "Someone asked to reset the password for your study_padi account.\n\n"
-            f"Choose a new password here:\n{settings.FRONTEND_URL}/reset-password?{query}\n\n"
+            f"Choose a new password here:\n{settings.FRONTEND_URL}/reset-password#{fragment}\n\n"
             "The link works once and expires in an hour. "
             "If this wasn't you, you can ignore this email."
         ),
