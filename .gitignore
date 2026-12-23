@@ -1,0 +1,35 @@
+# secrets and local settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# worktrees
+.worktrees/
+.claude/worktrees/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# django
+/backend/media/
+/backend/staticfiles/
+
+# os and logs
+.DS_Store
+*.log
