@@ -5,11 +5,13 @@ import { Link } from 'react-router'
 import { signOut } from './api'
 import { PageHeading } from './PageHeading'
 import { setUser, useSession } from './session'
+import { useUploadWarning } from './uploads'
 
 /** The frame around every signed-in page. */
 export function AppPage({ title, children }: { title: string; children: ReactNode }) {
   const client = useQueryClient()
   const { data: user } = useSession()
+  useUploadWarning()
   const leave = useMutation({ mutationFn: signOut, onSuccess: () => setUser(client, null) })
 
   return (

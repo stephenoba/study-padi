@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import threading
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -45,7 +46,7 @@ class RateLimit(BaseThrottle):
 
     Ninja's own SimpleRateThrottle keeps request state on the shared instance, which
     isn't safe with threads, and parallel requests can get past its limit. This keeps
-    no state, and takes a database lock per key so that the count is exact.
+    only the last wait, per thread, and takes a database lock per key so the count is exact.
     """
 
     def __init__(self, scope: str, rate: str) -> None:
@@ -53,6 +54,7 @@ class RateLimit(BaseThrottle):
         limit, seconds = SimpleRateThrottle(rate).parse_rate(rate)
         assert limit and seconds  # noqa: S101 - rates are constants in this codebase
         self.limit, self.seconds = limit, seconds
+        self.refused = threading.local()
 
     def get_key(self, request: HttpRequest) -> str | None:
         raise NotImplementedError
@@ -60,6 +62,10 @@ class RateLimit(BaseThrottle):
     def allow_request(self, request: HttpRequest) -> bool:
         key = self.get_key(request)
         return key is None or self.allow(key)
+
+    def wait(self) -> float | None:
+        """Seconds until a try would work. Ninja asks right after a refusal, on its thread."""
+        return getattr(self.refused, "wait", None)
 
     def allow(self, key: str) -> bool:
         # "replace" because JSON can hold broken characters that don't encode.
@@ -72,6 +78,7 @@ class RateLimit(BaseThrottle):
             now = time.time()
             recent = [t for t in cache.get(cache_key, []) if t > now - self.seconds]
             if len(recent) >= self.limit:
+                self.refused.wait = recent[0] + self.seconds - now
                 return False
             cache.set(cache_key, [*recent, now], self.seconds)
             return True
@@ -82,6 +89,13 @@ class IPRateLimit(RateLimit):
 
     def get_key(self, request: HttpRequest) -> str | None:
         return self.get_ident(request)
+
+
+class UserRateLimit(RateLimit):
+    """Limit by account, for endpoints that need sign-in."""
+
+    def get_key(self, request: HttpRequest) -> str | None:
+        return str(current_user(request).pk)
 
 
 class EmailRateLimit(RateLimit):

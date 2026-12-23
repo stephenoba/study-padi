@@ -15,7 +15,9 @@ export function Courses() {
               <ul className="courses">
                 {courses.map(({ id, code, name }) => (
                   <li key={id}>
-                    <h2>{code}</h2>
+                    <h2>
+                      <Link to={`/courses/${id}`}>{code}</Link>
+                    </h2>
                     <p>{name}</p>
                   </li>
                 ))}

@@ -4,11 +4,18 @@ version = "0.1.0"
 description = "Django API for study_padi"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "cryptography>=51",
     "django>=6.1.4,<6.2",
     "django-environ>=0.14",
     "django-ninja>=1.8,<2",
     "gunicorn>=27",
+    "httpx>=0.29.0",
+    "pgvector>=0.5",
+    "procrastinate[django]>=3.12,<4",
     "psycopg[binary]>=3.3",
+    "pypdf>=7.4",
+    "python-docx>=1.2",
+    "python-pptx>=1.0",
     "whitenoise>=6.12",
 ]
 
@@ -26,7 +33,7 @@ dev = [
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings_test"
-# evals call a paid model, so they only run when asked for: uv run pytest evals
+# evals need a real model, so they only run when asked for: uv run pytest evals -s
 testpaths = ["tests"]
 filterwarnings = ["error"]
 
@@ -38,6 +45,7 @@ select = ["E", "F", "I", "UP", "B", "S", "DJ", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S107", "S603"]
+"evals/**" = ["S101", "S105", "S106"]
 "**/migrations/**" = ["E501", "RUF012"]
 
 [tool.mypy]

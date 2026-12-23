@@ -2,7 +2,7 @@
 
 An AI study companion. Create a course, upload your notes, and get a page to learn from, flash cards and test questions.
 
-So far you can create an account and add your courses. Uploading notes and learning from them come next.
+So far you can create an account, add your courses, upload notes and search them by meaning. Learning pages, flash cards and test questions come next.
 
 ## Run it
 
@@ -15,6 +15,20 @@ docker compose up --build
 ```
 
 Then open http://localhost:5173 and create an account.
+
+The first start downloads about 4 GB, most of it [Ollama](https://ollama.com), which runs the AI model that makes notes searchable. The app is usable before the model itself (about 270 MB) has arrived. Notes uploaded early wait for it for up to 20 minutes or so.
+
+**Already have Ollama?** Use yours and skip that download. Settings in a `.env` file next to `docker-compose.yml` are remembered:
+
+```bash
+ollama pull nomic-embed-text
+echo "OLLAMA_URL=http://host.docker.internal:11434" >> .env
+docker compose up --build web worker
+```
+
+Always name `web worker` when starting, because a plain `docker compose up` also starts the Ollama in Docker.
+
+On Linux, Ollama must also listen beyond localhost, so start it with `OLLAMA_HOST=0.0.0.0`. That opens it to your network too, unless a firewall blocks port 11434.
 
 Also running:
 
@@ -29,11 +43,29 @@ docker compose exec api python manage.py createsuperuser
 
 Emails, such as password reset links, are printed in the `docker compose up` output.
 
-Code changes in `backend/` and `frontend/src/` reload on their own. Run `docker compose up --build` again after changing dependencies or other frontend files. Database migrations run when the API starts, so run `docker compose restart api` after adding one.
+Code changes in `backend/` and `frontend/src/` reload on their own, except in the worker: run `docker compose restart worker` after changing how notes are processed. Run `docker compose up --build` again after changing dependencies or other frontend files. Database migrations run when the API starts, so run `docker compose restart api` after adding one.
 
-**Port already in use?** Choose others: `WEB_PORT=5174 API_PORT=8001 DB_PORT=5433 docker compose up`
+**Port already in use?** Choose others: `WEB_PORT=5174 API_PORT=8001 DB_PORT=5433 OLLAMA_PORT=11436 docker compose up`
 
-**Stop it** with `docker compose down`. Your data is kept. `docker compose down --volumes` deletes it.
+**Stop it** with `docker compose down`. Your data is kept. `docker compose down --volumes` deletes it, along with uploaded files and the downloaded model.
+
+## Notes and search
+
+Open a course and add PDF, DOCX or PPTX files, up to 50 MB each. The `worker` service reads each one, splits it into passages and stores their embeddings in Postgres. Search then finds the passages closest in meaning to a question.
+
+- Older DOC and PPT files, scans and photos can't be read yet.
+- The embedding model works best in English.
+- Everything stays on your computer.
+
+Without a graphics card, a long file can take minutes: about 0.4 seconds for each passage of 1,200 characters on an Apple M3. Files take turns, so a long one doesn't hold up the rest. On a Mac, your own Ollama is many times faster than the one in Docker, which can't use the graphics chip.
+
+**Another embedding model:** set `EMBEDDING_MODEL=its-name` in that same `.env` file and start the app the way you usually do. The `ollama` service downloads the model, which has arrived once `docker compose ps` says it's healthy. With your own Ollama, pull it yourself. Then embed the notes again:
+
+```bash
+docker compose exec api python manage.py reembed
+```
+
+Notes can't be searched until they've been embedded again. If some fail, such as when the model wasn't there yet, run `reembed` again.
 
 ## Work on the backend
 
@@ -49,12 +81,20 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy .
 ```
 
+To process notes outside Docker, run `uv run python manage.py procrastinate worker --delete-jobs successful` next to the server. It needs an embedding model: start one with `docker compose up -d ollama`, or set `OLLAMA_URL` in `backend/.env` to your own. If you changed `OLLAMA_PORT` or `EMBEDDING_MODEL`, set `OLLAMA_URL` or `EMBEDDING_MODEL` there to match.
+
+**Measure search quality** after changing how notes are read, split, embedded or searched. This uses the real model too:
+
+```bash
+uv run pytest evals -s
+```
+
 ## Work on the frontend
 
 You also need [Node.js](https://nodejs.org) 26, or 24 from 24.15 on, and [pnpm](https://pnpm.io/installation).
 
 ```bash
-docker compose up -d --build api
+docker compose up -d --build worker ollama
 cd frontend
 pnpm install
 pnpm dev

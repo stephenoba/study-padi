@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 
 import { RequireUser, RequireVisitor } from './guards'
+import { Course } from './pages/Course'
 import { Courses } from './pages/Courses'
 import { ForgotPassword } from './pages/ForgotPassword'
 import { NewCourse } from './pages/NewCourse'
@@ -19,6 +20,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <Courses /> },
           { path: '/courses/new', element: <NewCourse /> },
+          { path: '/courses/:id', element: <Course /> },
         ],
       },
       {

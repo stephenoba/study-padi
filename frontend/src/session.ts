@@ -16,6 +16,10 @@ export async function setUser(client: QueryClient, user: User | null) {
 function dropOtherData(client: QueryClient, user: User | null) {
   if (client.getQueryData<User | null>(KEY)?.id === user?.id) return
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== KEY[0] })
+  // Kept while signed out, so the same person can see what wasn't sent.
+  if (user) client.getMutationCache().findAll({ mutationKey: ['upload'] }).forEach((upload) => {
+    if (upload.options.mutationKey?.[1] !== user.id) client.getMutationCache().remove(upload)
+  })
 }
 
 /** Make the next page ask the server who is signed in. */

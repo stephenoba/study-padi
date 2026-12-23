@@ -366,6 +366,7 @@ button.link {
 }
 
 .courses li {
+  position: relative;
   display: grid;
   gap: 0.35rem;
   align-content: start;
@@ -380,4 +381,142 @@ button.link {
 .courses h2 {
   font-size: 1.35rem;
   line-height: 1.2;
+}
+
+.courses a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The whole card opens the course. */
+.courses a::after {
+  position: absolute;
+  border-radius: 1rem;
+  content: '';
+  inset: 0;
+}
+
+.courses a:hover {
+  text-decoration: underline;
+}
+
+.courses a:focus-visible {
+  outline: none;
+}
+
+.courses a:focus-visible::after {
+  outline: 3px solid var(--pen);
+  outline-offset: 2px;
+}
+
+/* A course */
+
+.subtitle {
+  margin-top: -1.25rem;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.section {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+}
+
+.section h2 {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.section h2:focus {
+  outline: none;
+}
+
+.upload {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.upload input {
+  width: 100%;
+  padding: 1.25rem;
+  border: 2px dashed var(--line);
+  border-radius: 1rem;
+}
+
+.upload input::file-selector-button {
+  min-height: 2.75rem;
+  margin-inline-end: 1rem;
+  padding: 0.4rem 1.1rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--pen);
+  color: var(--on-pen);
+  font: inherit;
+  font-weight: 600;
+  cursor: inherit;
+}
+
+.alert ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.files,
+.passages {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.files div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.files button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.9rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.6rem;
+  background: none;
+  font-weight: 600;
+}
+
+.search {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.passages {
+  gap: 1rem;
+}
+
+.passages li {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--hairline);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.passages h3 {
+  margin: 0 0 0.35rem;
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.passages p {
+  white-space: pre-line;
 }

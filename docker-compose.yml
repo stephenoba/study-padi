@@ -1,7 +1,7 @@
 # Local development only. Start everything with: docker compose up
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17 # Postgres 17 with vector search
     environment:
       POSTGRES_USER: study_padi
       POSTGRES_PASSWORD: study_padi
@@ -19,14 +19,20 @@ services:
   api:
     build: ./backend
     command: sh -c "python manage.py migrate && exec python manage.py runserver 0.0.0.0:8000"
-    environment:
+    environment: &backend-environment
       DEBUG: "true"
       DATABASE_URL: postgres://study_padi:study_padi@db:5432/study_padi
       FRONTEND_URL: http://localhost:${WEB_PORT:-5173}
+      MEDIA_ROOT: /data/media
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
+    extra_hosts: &backend-hosts
+      - "host.docker.internal:host-gateway" # so Linux can reach an Ollama on the machine too
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
-    volumes:
+    volumes: &backend-volumes
       - ./backend:/app
+      - media:/data/media
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +46,41 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+
+  # Reads and embeds uploaded notes. It doesn't reload by itself when code changes.
+  worker:
+    build: ./backend
+    command: python manage.py procrastinate worker --delete-jobs successful
+    environment: *backend-environment
+    extra_hosts: *backend-hosts
+    volumes: *backend-volumes
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy # the API runs the migrations
+
+  # Runs the embedding model, which it downloads (about 270 MB) on the first start.
+  ollama:
+    image: ollama/ollama:0.40.21
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama serve &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        until ollama pull "$$EMBEDDING_MODEL"; do sleep 10; done
+        wait
+    environment:
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11435}:11434" # not 11434, which your own Ollama may be using
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show \"$$EMBEDDING_MODEL\""]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30m
 
   web:
     build: ./frontend
@@ -64,3 +105,5 @@ services:
 
 volumes:
   db-data:
+  media:
+  ollama-models:

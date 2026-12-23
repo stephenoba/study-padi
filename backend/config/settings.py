@@ -54,12 +54,15 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "ninja",
+    "procrastinate.contrib.django",
     "accounts",
     "courses",
+    "notes",
 ]
 
 MIDDLEWARE = [
     "config.health.HealthCheckMiddleware",
+    "config.limits.RequestSizeMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -153,6 +156,16 @@ if NINJA_NUM_PROXIES:
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_TZ = True
+
+# Uploaded notes. They're private, so nothing serves this folder.
+MEDIA_ROOT = Path(text("MEDIA_ROOT") or BASE_DIR / "media")
+MAX_UPLOAD_MEGABYTES = 50
+MAX_REQUEST_BYTES = (MAX_UPLOAD_MEGABYTES + 1) * 1024 * 1024  # with room for the form around it
+
+# Embeddings always come from this local model, whichever model writes the lessons. After
+# changing it, run `manage.py reembed`: notes can't be searched until that's done.
+OLLAMA_URL = (text("OLLAMA_URL") or "http://localhost:11435").rstrip("/")
+EMBEDDING_MODEL = text("EMBEDDING_MODEL") or "nomic-embed-text"
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

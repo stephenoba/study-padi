@@ -9,6 +9,23 @@ export interface Course {
   name: string
 }
 
+export interface Note {
+  id: number
+  name: string
+  status: 'processing' | 'ready' | 'failed'
+  /** How much of it is ready to search, in percent. */
+  progress: number
+  /** Why it failed, fit to show to the user. */
+  error: string
+}
+
+export interface Passage {
+  note_id: number
+  note_name: string
+  location: string
+  text: string
+}
+
 export interface Credentials {
   email: string
   password: string
@@ -38,19 +55,21 @@ async function send(path: string, init?: RequestInit): Promise<unknown> {
     throw new ApiError(0, "Can't reach study_padi. Check your connection and try again.")
   }
   const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) throw toError(response.status, body)
+  if (!response.ok) throw toError(response, body)
   return body
 }
 
-function toError(status: number, body: unknown): ApiError {
+function toError({ status, headers }: Response, body: unknown): ApiError {
   const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null
   if (status === 429) {
-    return new ApiError(status, 'Too many attempts. Wait a few minutes and try again.')
+    const minutes = Math.ceil(Number(headers.get('Retry-After')) / 60)
+    const wait = minutes > 1 ? `${minutes} minutes` : minutes === 1 ? 'a minute' : 'a few minutes'
+    return new ApiError(status, `Too many attempts. Wait ${wait} and try again.`)
   }
   if (status === 403) {
     return new ApiError(status, 'Your session has changed. Reload the page and try again.')
   }
-  if (status < 500 && typeof detail === 'string') return new ApiError(status, detail)
+  if ((status < 500 || status === 503) && typeof detail === 'string') return new ApiError(status, detail)
   if (status === 422 && Array.isArray(detail)) {
     // Ninja's shape: [{ loc: ["body", "data", "email"], msg: "Value error, ..." }]
     const fields: Record<string, string> = {}
@@ -66,15 +85,17 @@ function csrfCookie(): string | undefined {
   return /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1]
 }
 
-async function post(path: string, data: object = {}): Promise<unknown> {
+async function change(method: 'POST' | 'DELETE', path: string, data: object = {}) {
   // Signing in replaces the token, so read the cookie each time and never keep it.
   if (!csrfCookie()) await send('/auth/csrf')
-  return send(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfCookie() ?? '' },
-    body: JSON.stringify(data),
-  })
+  const headers: Record<string, string> = { 'X-CSRFToken': csrfCookie() ?? '' }
+  // The browser sets the type itself for a file, because it includes a boundary.
+  const isFile = data instanceof FormData
+  if (!isFile) headers['Content-Type'] = 'application/json'
+  return send(path, { method, headers, body: isFile ? data : JSON.stringify(data) })
 }
+
+const post = (path: string, data?: object) => change('POST', path, data)
 
 /** Returns the signed-in user, or null for a visitor. */
 export async function getUser(signal?: AbortSignal): Promise<User | null> {
@@ -124,3 +145,39 @@ export async function createCourse(data: { code: string; name: string }) {
     throw error
   }
 }
+
+export const getCourse = async (id: string) => (await send(`/courses/${id}`)) as Course
+
+export const getNotes = async (courseId: number) =>
+  (await send(`/courses/${courseId}/notes`)) as Note[]
+
+const MAX_MEGABYTES = 50 // the API's MAX_UPLOAD_MEGABYTES
+
+export async function uploadNote(courseId: number, file: File) {
+  // Checked here too, so nobody waits for an upload that will be refused.
+  if (file.size > MAX_MEGABYTES * 1024 * 1024) {
+    throw new ApiError(413, `This file is too large. The limit is ${MAX_MEGABYTES} MB.`)
+  }
+  try {
+    await file.slice(0, 1).arrayBuffer()
+  } catch {
+    throw new ApiError(400, "This can't be opened. If it's a folder, add the files inside it.")
+  }
+  const data = new FormData()
+  data.append('file', file)
+  return (await post(`/courses/${courseId}/notes`, data)) as Note
+}
+
+export async function deleteNote(courseId: number, noteId: number) {
+  try {
+    await change('DELETE', `/courses/${courseId}/notes/${noteId}`)
+  } catch (error) {
+    // Already deleted, perhaps in another tab.
+    if (!(error instanceof ApiError && error.status === 404)) throw error
+  }
+}
+
+export const searchNotes = async (courseId: number, question: string) =>
+  (await send(
+    `/courses/${courseId}/notes/search?${new URLSearchParams({ q: question }).toString()}`,
+  )) as Passage[]
