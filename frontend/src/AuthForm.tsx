@@ -1,0 +1,96 @@
+import { useMutation } from '@tanstack/react-query'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+
+import { ApiError } from './api'
+
+export interface Field {
+  name: string
+  label: string
+  type: 'email' | 'password'
+  autoComplete: string
+  hint?: string
+}
+
+interface Props {
+  fields: Field[]
+  submitLabel: string
+  onSubmit: (values: Record<string, string>) => Promise<unknown>
+}
+
+export function AuthForm({ fields, submitLabel, onSubmit }: Props) {
+  const form = useRef<HTMLFormElement>(null)
+  const mutation = useMutation({ mutationFn: onSubmit })
+  const error = mutation.error
+  const fieldErrors = error instanceof ApiError ? error.fields : {}
+  const unknown = Object.keys(fieldErrors).some((name) => !fields.some((f) => f.name === name))
+  const message =
+    error instanceof ApiError && !unknown ? error.message : 'Something went wrong. Try again.'
+
+  useEffect(() => {
+    if (error) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [error])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (mutation.isPending) return
+    const data = new FormData(event.currentTarget)
+    mutation.mutate(Object.fromEntries(fields.map(({ name }) => [name, data.get(name) as string])))
+  }
+
+  return (
+    <form ref={form} onSubmit={submit}>
+      {error && (
+        <p className="alert" role="alert">
+          {message}
+        </p>
+      )}
+      {fields.map((field) => (
+        <FormField key={field.name} field={field} error={fieldErrors[field.name]} />
+      ))}
+      {/* Not `disabled`, which would drop keyboard focus while waiting. */}
+      <button type="submit" className="primary" aria-disabled={mutation.isPending}>
+        {mutation.isPending ? 'One moment…' : submitLabel}
+      </button>
+    </form>
+  )
+}
+
+function FormField({ field, error }: { field: Field; error?: string }) {
+  const id = useId()
+  const [shown, setShown] = useState(false)
+  const isPassword = field.type === 'password'
+  const description = error ?? field.hint
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>{field.label}</label>
+      <div className="control">
+        <input
+          id={id}
+          name={field.name}
+          type={shown ? 'text' : field.type}
+          autoComplete={field.autoComplete}
+          maxLength={isPassword ? 128 : 254}
+          required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={description ? `${id}-note` : undefined}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            aria-label="Show password"
+            aria-pressed={shown}
+            onClick={() => setShown(!shown)}
+          >
+            Show
+          </button>
+        )}
+      </div>
+      {description && (
+        <p id={`${id}-note`} className={error ? 'note bad' : 'note'}>
+          {description}
+        </p>
+      )}
+    </div>
+  )
+}

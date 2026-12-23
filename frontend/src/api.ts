@@ -1,0 +1,104 @@
+export interface User {
+  id: number
+  email: string
+}
+
+export interface Credentials {
+  email: string
+  password: string
+}
+
+/** A failed request. `message` is always fit to show to the user. */
+export class ApiError extends Error {
+  /** The HTTP status, or 0 if the server couldn't be reached. */
+  readonly status: number
+  /** Messages for single fields, by field name. */
+  readonly fields: Record<string, string>
+
+  constructor(status: number, message: string, fields: Record<string, string> = {}) {
+    super(message)
+    this.status = status
+    this.fields = fields
+  }
+}
+
+async function send(path: string, init?: RequestInit): Promise<unknown> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, init)
+  } catch {
+    throw new ApiError(0, "Can't reach study_padi. Check your connection and try again.")
+  }
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) throw toError(response.status, body)
+  return body
+}
+
+function toError(status: number, body: unknown): ApiError {
+  const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null
+  if (status === 429) {
+    return new ApiError(status, 'Too many attempts. Wait a few minutes and try again.')
+  }
+  if (status === 403) {
+    return new ApiError(status, 'Your session has changed. Reload the page and try again.')
+  }
+  if (status < 500 && typeof detail === 'string') return new ApiError(status, detail)
+  if (status === 422 && Array.isArray(detail)) {
+    // Ninja's shape: [{ loc: ["body", "data", "email"], msg: "Value error, ..." }]
+    const fields: Record<string, string> = {}
+    for (const { loc, msg } of detail as { loc: (string | number)[]; msg: string }[]) {
+      fields[String(loc.at(-1))] = msg.replace(/^Value error, /, '')
+    }
+    return new ApiError(status, 'Check the highlighted fields and try again.', fields)
+  }
+  return new ApiError(status, 'Something went wrong on our side. Try again in a moment.')
+}
+
+function csrfCookie(): string | undefined {
+  return /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1]
+}
+
+async function post(path: string, data: object = {}): Promise<unknown> {
+  // Signing in replaces the token, so read the cookie each time and never keep it.
+  if (!csrfCookie()) await send('/auth/csrf')
+  return send(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfCookie() ?? '' },
+    body: JSON.stringify(data),
+  })
+}
+
+/** Returns the signed-in user, or null for a visitor. */
+export async function getUser(signal?: AbortSignal): Promise<User | null> {
+  try {
+    return (await send('/auth/me', { signal })) as User
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
+}
+
+export const signUp = async (data: Credentials) => (await post('/auth/signup', data)) as User
+export const signIn = async (data: Credentials) => (await post('/auth/login', data)) as User
+
+export async function signOut() {
+  try {
+    await post('/auth/logout')
+  } catch (error) {
+    // The session already ended, which is what was asked for.
+    if (!(error instanceof ApiError && error.status === 401)) throw error
+  }
+}
+
+export const requestPasswordReset = (email: string) => post('/auth/password-reset', { email })
+
+export async function confirmPasswordReset(data: { uid: string; token: string; password: string }) {
+  try {
+    await post('/auth/password-reset/confirm', data)
+  } catch (error) {
+    if (error instanceof ApiError && (error.fields.uid || error.fields.token)) {
+      throw new ApiError(error.status, 'This reset link is invalid or has expired.')
+    }
+    throw error
+  }
+}

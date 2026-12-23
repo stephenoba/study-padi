@@ -26,7 +26,7 @@ def reset_link(api: ApiClient) -> dict[str, str]:
     assert api.send("password-reset", {"email": "ada@example.com"}).status_code == 202
     match = re.search(r"http\S+", str(mail.outbox[-1].body))
     assert match
-    return {key: value[0] for key, value in parse_qs(urlparse(match[0]).query).items()}
+    return {key: value[0] for key, value in parse_qs(urlparse(match[0]).fragment).items()}
 
 
 # Sign up
