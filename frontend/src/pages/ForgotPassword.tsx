@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { requestPasswordReset } from '../api'
-import { AuthForm } from '../AuthForm'
+import { Form } from '../Form'
 import { AuthPage } from '../AuthPage'
 import { emailField } from '../fields'
 
@@ -39,7 +39,7 @@ export function ForgotPassword() {
 
   return (
     <AuthPage title="Reset your password" intro="Enter your email and we'll send you a link.">
-      <AuthForm
+      <Form
         fields={[emailField]}
         submitLabel="Send link"
         onSubmit={async ({ email = '' }) => {

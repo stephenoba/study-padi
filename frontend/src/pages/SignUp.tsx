@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 
 import { type Credentials, signUp } from '../api'
-import { AuthForm } from '../AuthForm'
+import { Form } from '../Form'
 import { AuthPage } from '../AuthPage'
 import { emailField, newPasswordField } from '../fields'
 import { setUser } from '../session'
@@ -16,7 +16,7 @@ export function SignUp() {
       title="Create your account"
       intro="Turn your own notes into pages to learn from, flash cards and test questions."
     >
-      <AuthForm
+      <Form
         fields={[emailField, newPasswordField]}
         submitLabel="Create account"
         onSubmit={async (values) => setUser(client, await signUp(values as unknown as Credentials))}

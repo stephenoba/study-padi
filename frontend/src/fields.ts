@@ -1,4 +1,4 @@
-import type { Field } from './AuthForm'
+import type { Field } from './Form'
 
 export const emailField: Field = {
   name: 'email',

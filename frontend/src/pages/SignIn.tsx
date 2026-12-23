@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 
 import { type Credentials, signIn } from '../api'
-import { AuthForm } from '../AuthForm'
+import { Form } from '../Form'
 import { AuthPage } from '../AuthPage'
 import { emailField } from '../fields'
 import { setUser } from '../session'
@@ -13,7 +13,7 @@ export function SignIn() {
 
   return (
     <AuthPage title="Sign in">
-      <AuthForm
+      <Form
         fields={[
           emailField,
           {

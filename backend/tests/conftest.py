@@ -47,7 +47,7 @@ class ApiClient(Client):
     def send_raw(self, path: str, body: str, **headers: str) -> Any:
         token = self.get("/api/auth/csrf").json()["csrf_token"]
         return self.post(
-            f"/api/auth/{path}",
+            path if path.startswith("/") else f"/api/auth/{path}",
             body,
             content_type="application/json",
             headers={"X-CSRFToken": token, **headers},

@@ -2,7 +2,7 @@
 
 An AI study companion. Create a course, upload your notes, and get a page to learn from, flash cards and test questions.
 
-So far you can create an account, sign in and reset your password. Courses and the study features come next.
+So far you can create an account and add your courses. Uploading notes and learning from them come next.
 
 ## Run it
 
@@ -29,7 +29,7 @@ docker compose exec api python manage.py createsuperuser
 
 Emails, such as password reset links, are printed in the `docker compose up` output.
 
-Code changes in `backend/` and `frontend/src/` reload on their own. Run `docker compose up --build` again after changing dependencies or other frontend files.
+Code changes in `backend/` and `frontend/src/` reload on their own. Run `docker compose up --build` again after changing dependencies or other frontend files. Database migrations run when the API starts, so run `docker compose restart api` after adding one.
 
 **Port already in use?** Choose others: `WEB_PORT=5174 API_PORT=8001 DB_PORT=5433 docker compose up`
 

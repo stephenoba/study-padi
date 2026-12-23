@@ -16,6 +16,8 @@ const bob = { id: 2, email: 'bob@example.com' }
 const visitor: [number, unknown] = [401, { detail: 'Unauthorized' }]
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
 
+const noCourses: Record<string, [number, unknown]> = { 'GET /courses': [200, []] }
+
 type App = ReturnType<typeof renderApp>
 
 async function fill(app: App, button: string, email = ada.email, password = 'a long password') {
@@ -27,13 +29,13 @@ async function fill(app: App, button: string, email = ada.email, password = 'a l
 // Signing in
 
 test('a visitor is sent to sign in, then back to the page they wanted', async () => {
-  const calls = fakeApi({ 'GET /me': visitor, 'POST /login': [200, ada] })
+  const calls = fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /login': [200, ada] })
   const app = renderApp('/?view=due')
   await heading('Sign in')
   await fill(app, 'Sign in')
   await heading('Your courses')
   expect(app.router.state.location.search).toBe('?view=due')
-  expect(calls.at(-1)).toEqual({
+  expect(calls.find((call) => call.key === 'POST /login')).toEqual({
     key: 'POST /login',
     body: { email: ada.email, password: 'a long password' },
     csrf: 'test-token',
@@ -41,7 +43,7 @@ test('a visitor is sent to sign in, then back to the page they wanted', async ()
 })
 
 test('the page they wanted survives a trip through every signed-out page', async () => {
-  fakeApi({ 'GET /me': visitor, 'POST /password-reset': [202, {}], 'POST /signup': [201, ada] })
+  fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /password-reset': [202, {}], 'POST /signup': [201, ada] })
   const app = renderApp('/?view=due')
   const follow = async (link: string, title: string) => {
     await app.user.click(await screen.findByRole('link', { name: link }))
@@ -65,7 +67,7 @@ test.each([
   ['the same person', ada, '?course=1'],
   ['someone else', bob, ''],
 ])('after signing out, %s signing in lands on "%s"', async (_, next, search) => {
-  fakeApi({ 'GET /me': [200, ada], 'POST /logout': [204], 'POST /login': [200, next] })
+  fakeApi({ ...noCourses, 'GET /me': [200, ada], 'POST /logout': [204], 'POST /login': [200, next] })
   const app = renderApp('/?course=1')
   await app.user.click(await screen.findByRole('button', { name: 'Sign out' }))
   await fill(app, 'Sign in', next.email)
@@ -74,7 +76,7 @@ test.each([
 })
 
 test('someone signed in skips the sign-in page', async () => {
-  fakeApi({ 'GET /me': [200, ada] })
+  fakeApi({ ...noCourses, 'GET /me': [200, ada] })
   renderApp('/login')
   await heading('Your courses')
   expect(screen.getByText(ada.email)).toBeInTheDocument()
@@ -82,7 +84,7 @@ test('someone signed in skips the sign-in page', async () => {
 
 test('the CSRF token is read again for each request', async () => {
   document.cookie = 'notcsrftoken=wrong' // comes first, and must not be mistaken for it
-  const calls = fakeApi({
+  const calls = fakeApi({ ...noCourses,
     'GET /me': visitor,
     'POST /login': [200, ada],
     'POST /logout': [204],
@@ -98,7 +100,7 @@ test('the CSRF token is read again for each request', async () => {
 test('a late answer from before signing in or out is ignored', async () => {
   const beforeSignIn = Promise.withResolvers<[number, unknown]>()
   const beforeSignOut = Promise.withResolvers<[number, unknown]>()
-  fakeApi({
+  fakeApi({ ...noCourses,
     'GET /me': [visitor, beforeSignIn.promise, beforeSignOut.promise],
     'POST /login': [200, ada],
     'POST /logout': [204],
@@ -127,7 +129,7 @@ test.each([
   ['out', [200, ada] as [number, unknown], null],
 ])('signing %s is not undone by a check already on its way', async (_, before, after) => {
   const late = Promise.withResolvers<[number, unknown]>()
-  fakeApi({ 'GET /me': [before, late.promise] })
+  fakeApi({ ...noCourses, 'GET /me': [before, late.promise] })
   // One component that stays on screen, unlike the real pages, so only setUser can help.
   const Who = () => <p>{useSession().data?.email ?? 'nobody'}</p>
   const app = renderApp('/', [{ path: '/', element: <Who /> }])
@@ -149,16 +151,24 @@ test.each<[string, [number, unknown] | 'offline', string]>([
   ['server error', [500, { detail: 'secret stack trace' }], 'Something went wrong on our side.'],
   ['server down', 'offline', "Can't reach study_padi."],
 ])('sign in explains: %s', async (_, reply, message) => {
-  fakeApi({ 'GET /me': visitor, 'POST /login': reply })
+  fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /login': reply })
   const app = renderApp('/login')
   await fill(app, 'Sign in')
   expect(await screen.findByRole('alert')).toHaveTextContent(message)
   expect(screen.getByLabelText('Email')).toHaveValue(ada.email)
 })
 
+test('a wrong password does not trigger another session check', async () => {
+  const calls = fakeApi({ 'GET /me': visitor, 'POST /login': visitor })
+  const app = renderApp('/login')
+  await fill(app, 'Sign in')
+  await screen.findByRole('alert')
+  expect(calls.filter((call) => call.key === 'GET /me')).toHaveLength(1)
+})
+
 test('signing up with a taken email says so', async () => {
   const detail = 'An account with this email already exists.'
-  fakeApi({ 'GET /me': visitor, 'POST /signup': [409, { detail }] })
+  fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /signup': [409, { detail }] })
   const app = renderApp('/signup')
   await fill(app, 'Create account')
   expect(await screen.findByRole('alert')).toHaveTextContent(detail)
@@ -166,7 +176,7 @@ test('signing up with a taken email says so', async () => {
 
 test('an error on a field that is not shown stays general', async () => {
   const detail = [{ type: 'extra', loc: ['body', 'data', 'other'], msg: 'Not allowed' }]
-  fakeApi({ 'GET /me': visitor, 'POST /login': [422, { detail }] })
+  fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /login': [422, { detail }] })
   const app = renderApp('/login')
   await fill(app, 'Sign in')
   expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Try again.')
@@ -197,7 +207,7 @@ test('a field error is shown on its field, which gets focus', async () => {
   const detail = [
     { type: 'value_error', loc: ['body', 'data', 'email'], msg: 'Value error, Use plain letters.' },
   ]
-  fakeApi({ 'GET /me': visitor, 'POST /signup': [422, { detail }] })
+  fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /signup': [422, { detail }] })
   const app = renderApp('/signup')
   await fill(app, 'Create account')
   const email = await screen.findByLabelText('Email')
@@ -208,7 +218,7 @@ test('a field error is shown on its field, which gets focus', async () => {
 
 test('a second click while waiting sends nothing more', async () => {
   const slow = Promise.withResolvers<[number]>()
-  const calls = fakeApi({
+  const calls = fakeApi({ ...noCourses,
     'GET /me': visitor,
     'POST /login': [200, ada],
     'POST /logout': slow.promise,
@@ -226,7 +236,7 @@ test('a second click while waiting sends nothing more', async () => {
 
 test('a form is sent once however often it is submitted', async () => {
   const slow = Promise.withResolvers<[number, unknown]>()
-  const calls = fakeApi({ 'GET /me': visitor, 'POST /login': slow.promise })
+  const calls = fakeApi({ ...noCourses, 'GET /me': visitor, 'POST /login': slow.promise })
   const app = renderApp('/login')
   await fill(app, 'Sign in')
   const waiting = await screen.findByRole('button', { name: 'One moment…' })
@@ -238,7 +248,7 @@ test('a form is sent once however often it is submitted', async () => {
 })
 
 test.each(['/', '/login'])('%s offers a retry when the server is down', async (path) => {
-  fakeApi({ 'GET /me': ['offline', 'offline', 'offline', [200, ada]] })
+  fakeApi({ ...noCourses, 'GET /me': ['offline', 'offline', 'offline', [200, ada]] })
   const app = renderApp(path)
   await heading("Can't load study_padi")
   await app.user.click(screen.getByRole('button', { name: 'Try again' }))
@@ -254,7 +264,7 @@ test('an unknown address says so', async () => {
 // Signing out
 
 test("signing out removes the last person's data", async () => {
-  fakeApi({ 'GET /me': [200, ada], 'POST /logout': [204] })
+  fakeApi({ ...noCourses, 'GET /me': [200, ada], 'POST /logout': [204] })
   const app = renderApp('/')
   await heading('Your courses')
   app.client.setQueryData(['courses'], ['private notes'])
@@ -264,7 +274,7 @@ test("signing out removes the last person's data", async () => {
 })
 
 test('a page on screen shows nothing of the last user after a switch in another tab', async () => {
-  fakeApi({ 'GET /me': [[200, ada], [200, bob]] })
+  fakeApi({ ...noCourses, 'GET /me': [[200, ada], [200, bob]] })
   let owner = 'ada'
   const Courses = () => {
     const [openedBy] = useState(owner)
@@ -290,14 +300,14 @@ test('a page on screen shows nothing of the last user after a switch in another 
 })
 
 test('signing out works if the session already ended', async () => {
-  fakeApi({ 'GET /me': [200, ada], 'POST /logout': visitor })
+  fakeApi({ ...noCourses, 'GET /me': [200, ada], 'POST /logout': visitor })
   const app = renderApp('/')
   await app.user.click(await screen.findByRole('button', { name: 'Sign out' }))
   await heading('Sign in')
 })
 
 test('a failed sign out says so and stays signed in', async () => {
-  fakeApi({ 'GET /me': [200, ada], 'POST /logout': 'offline' })
+  fakeApi({ ...noCourses, 'GET /me': [200, ada], 'POST /logout': 'offline' })
   const app = renderApp('/')
   await app.user.click(await screen.findByRole('button', { name: 'Sign out' }))
   expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach study_padi.")
@@ -318,7 +328,7 @@ test('asking for a reset link never says whether the account exists', async () =
 
 test('the reset link leaves the address bar and still works', async () => {
   // This browser is signed in, and changing the password ends that session.
-  const calls = fakeApi({
+  const calls = fakeApi({ ...noCourses,
     'GET /me': [[200, ada], visitor],
     'POST /password-reset/confirm': [204],
   })
@@ -379,7 +389,7 @@ test('an incomplete reset link offers a new one', async () => {
 // Accessibility
 
 test('the password can be shown and hidden', async () => {
-  fakeApi({ 'GET /me': visitor })
+  fakeApi({ ...noCourses, 'GET /me': visitor })
   const app = renderApp('/login')
   const password = await screen.findByLabelText('Password')
   const toggle = screen.getByRole('button', { name: 'Show password' })
@@ -390,7 +400,7 @@ test('the password can be shown and hidden', async () => {
 })
 
 test('every page change puts focus on the new heading', async () => {
-  fakeApi({
+  fakeApi({ ...noCourses,
     'GET /me': ['offline', 'offline', 'offline', 'offline', 'offline', 'offline', visitor],
     'POST /password-reset': [202, {}],
     'POST /login': [200, ada],
@@ -413,7 +423,7 @@ test('every page change puts focus on the new heading', async () => {
 })
 
 test('password managers are told what each field is for', async () => {
-  fakeApi({ 'GET /me': visitor })
+  fakeApi({ ...noCourses, 'GET /me': visitor })
   const app = renderApp('/login')
   expect(await screen.findByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
   expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')

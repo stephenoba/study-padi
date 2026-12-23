@@ -1,8 +1,9 @@
 import type { RouteObject } from 'react-router'
 
 import { RequireUser, RequireVisitor } from './guards'
+import { Courses } from './pages/Courses'
 import { ForgotPassword } from './pages/ForgotPassword'
-import { Home } from './pages/Home'
+import { NewCourse } from './pages/NewCourse'
 import { Crashed, NotFound } from './pages/Problem'
 import { ResetPassword } from './pages/ResetPassword'
 import { SignIn } from './pages/SignIn'
@@ -13,7 +14,13 @@ export const routes: RouteObject[] = [
     errorElement: <Crashed />,
     children: [
       // Pages are private unless they are listed outside RequireUser.
-      { element: <RequireUser />, children: [{ path: '/', element: <Home /> }] },
+      {
+        element: <RequireUser />,
+        children: [
+          { path: '/', element: <Courses /> },
+          { path: '/courses/new', element: <NewCourse /> },
+        ],
+      },
       {
         element: <RequireVisitor />,
         children: [
