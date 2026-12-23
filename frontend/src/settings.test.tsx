@@ -36,6 +36,8 @@ test('the menu leads to the settings, where GPT waits for a key', async () => {
   expect(await gpt()).toHaveAccessibleDescription(/Add your OpenAI API key/)
   expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument()
   expect(screen.getByText(/Lessons aren't ready yet/)).toBeInTheDocument()
+  const link = screen.getByRole('link', { name: 'Manage your keys at OpenAI (opens a new tab)' })
+  expect(link).toHaveAttribute('target', '_blank')
 })
 
 test('add a key, then choose GPT', async () => {

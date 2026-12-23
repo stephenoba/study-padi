@@ -10,6 +10,7 @@ import {
   saveOpenAIKey,
 } from '../api'
 import { type Field, Form } from '../Form'
+import { Icon } from '../Icon'
 import { PageHeading } from '../PageHeading'
 import { currentUserId } from '../session'
 
@@ -174,7 +175,12 @@ function OpenAIKey({ hasKey }: { hasKey: boolean }) {
       <p>
         {hasKey ? 'A key is saved. It can be replaced, but not shown again.' : 'Only needed for GPT.'}{' '}
         <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">
-          Manage your keys at OpenAI (opens a new tab)
+          Manage your keys at{' '}
+          <span className="new-tab">
+            OpenAI
+            <Icon name="newTab" />
+          </span>{' '}
+          <span className="visually-hidden">(opens a new tab)</span>
         </a>
       </p>
       <p role="status">{message}</p>

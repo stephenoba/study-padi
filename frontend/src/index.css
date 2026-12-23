@@ -300,6 +300,28 @@ button.link {
   stroke-linejoin: round;
 }
 
+/* Keeps the icon on the same line as the word before it. */
+.new-tab {
+  white-space: nowrap;
+}
+
+.new-tab .icon {
+  width: 1em;
+  height: 1em;
+  margin-inline-start: 0.25em;
+  vertical-align: -0.125em;
+}
+
+/* Only for screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .shell {
   --topbar: 4rem;
   --sidebar: 17rem;
