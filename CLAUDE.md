@@ -26,22 +26,33 @@ What follows from that:
 
 | Path | What | Tools |
 |---|---|---|
-| `backend/` | Django API | uv, pytest, ruff, mypy |
+| `backend/` | Django Ninja API, served under `/api/` | uv, pytest, ruff, mypy |
 | `frontend/` | React + TypeScript app | Vite, pnpm, Vitest, ESLint |
 | `e2e/` | End-to-end tests | Playwright, pnpm |
-| `docker-compose.yml` | Local Postgres, service name `db` | Docker |
+| `docker-compose.yml` | The whole app for local use: `db` (Postgres) and `api` | Docker |
 
-Nothing is scaffolded yet. The layout and commands here are the target. The PR that scaffolds a part must make its commands work as written, or correct them here. Delete this paragraph once all four exist.
+`backend/` and `docker-compose.yml` exist. `frontend/` and `e2e/` don't yet, so their rows and commands are the target. The PR that scaffolds a part must make its commands work as written, or correct them here. Delete this paragraph once all four exist.
 
-**Not decided, ask before choosing:** API framework (DRF or Ninja), AI provider and model, background jobs, file storage, auth method, hosting.
+**Decided:**
+
+- **Runs with one command.** Anyone can clone the repo and run `docker compose up`, with no `.env`, account or API key needed to start. Every new service goes in `docker-compose.yml` with working local defaults. A feature that needs an outside key must say so clearly when the key is missing, not stop the app from starting.
+- **Auth is Django sessions with email and password.** The browser holds an HttpOnly cookie, never a token in JavaScript.
+- **Endpoints are private by default.** A public one needs `auth=None`, or `auth=csrf_only` from `accounts/security.py` if it changes anything, because Ninja doesn't check CSRF without cookie auth. Add it to `test_only_known_endpoints_are_public`.
+- **The frontend calls the API on its own origin.** The Vite dev server proxies `/api`, so there is no CORS setup.
+
+**Not decided, ask before choosing:** AI provider and model, background jobs, file storage, hosting.
 
 ### Commands
 
 ```bash
-# database, from the repo root
+# everything, from the repo root
+docker compose up --build
+
+# only the database, to run the backend outside Docker
 docker compose up -d db
 
-# backend, from backend/
+# backend, from backend/ (tests need the database running)
+cp -n .env.example .env
 uv sync
 uv run python manage.py migrate
 uv run python manage.py runserver
@@ -165,7 +176,7 @@ git worktree add --no-track -b feat/quiz-timer .worktrees/feat-quiz-timer "$BASE
 
 - `--no-track` stops the branch from tracking `main`.
 - One session per worktree. Leave the main checkout on `main` and don't work in it.
-- A worktree has no `.env` or installed packages. Set up its own, with its own ports and database name, so parallel sessions don't collide.
+- A worktree has no `.env` or installed packages. Set up its own, so parallel sessions don't collide. Compose already gives each worktree its own database. Set its ports with `DB_PORT` and `API_PORT`, and match `DATABASE_URL` in `backend/.env` to the `DB_PORT` you chose.
 
 **Update before a PR:** commit, then `git rebase "$BASE"`. If the branch is already pushed, run `git pull --rebase && git rebase "$BASE"` instead, which picks up anything a teammate pushed to it first. Re-run the checks if it brought in anything new. Resolve a conflict only when both sides are clear. Otherwise run `git rebase --abort` and ask.
 

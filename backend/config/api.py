@@ -1,0 +1,15 @@
+from django.conf import settings
+from django.contrib.admin.views.decorators import staff_member_required
+from ninja import NinjaAPI
+from ninja.security import django_auth
+
+from accounts.api import router as auth_router
+
+# Endpoints need a signed-in user unless they opt out with auth=None or auth=csrf_only.
+api = NinjaAPI(
+    title="study_padi API",
+    version="0.1.0",
+    auth=django_auth,
+    docs_decorator=None if settings.DEBUG else staff_member_required,
+)
+api.add_router("/auth", auth_router)
