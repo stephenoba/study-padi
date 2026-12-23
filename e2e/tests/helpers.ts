@@ -7,6 +7,9 @@ export const PASSWORD = 'correct-horse-battery'
 export const newEmail = () => `e2e-${randomUUID()}@example.com`
 export const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
 
+/** The page itself, without the menu, which links to the same places. */
+export const main = (page: Page) => page.getByRole('main')
+
 export async function fill(page: Page, email: string, password: string, button: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
@@ -16,7 +19,7 @@ export async function fill(page: Page, email: string, password: string, button: 
 export async function signUp(page: Page, email: string) {
   await page.goto('/signup')
   await fill(page, email, PASSWORD, 'Create account')
-  await expect(heading(page, 'Your courses')).toBeVisible()
+  await expect(heading(page, 'Dashboard')).toBeVisible()
 }
 
 /** Check accessibility, and that nothing makes the page scroll sideways. */
@@ -31,7 +34,7 @@ export async function checkPage(page: Page, name: string) {
 }
 
 export async function addCourse(page: Page, code: string, name: string) {
-  await page.getByRole('link', { name: 'Add a course' }).click()
+  await main(page).getByRole('link', { name: 'Add a course' }).click()
   await expect(heading(page, 'Add a course')).toBeVisible()
   await page.getByLabel('Course code').fill(code)
   await page.getByLabel('Course name').fill(name)

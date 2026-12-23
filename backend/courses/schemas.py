@@ -44,3 +44,11 @@ class CourseOut(Schema):
     id: int
     code: str
     name: str
+
+
+class CourseSummaryOut(CourseOut):
+    """A course with how many of its files are in each state."""
+
+    files_ready: int
+    files_processing: int
+    files_failed: int

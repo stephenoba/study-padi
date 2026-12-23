@@ -15,6 +15,7 @@ export const unexpectedRequests: string[] = []
 /**
  * Stand in for the API. Each key is "METHOD /path", without /api or /api/auth. A list is played in
  * order and its last reply repeats. A promise holds the reply back until it resolves.
+ * Signing in or out changes the last reply of GET /me, as it would for real, unless that's held back.
  * A request without a reply fails the test, through the check in setup.ts.
  */
 export function fakeApi(replies: Record<string, Reply | Reply[]>) {
@@ -44,9 +45,26 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
     const answer = (await reply) ?? 'offline'
     if (answer === 'offline') throw new TypeError('Failed to fetch')
     const [status, data, headers] = answer
+    const session = queues.get('GET /me')
+    if (status < 300 && session?.length === 1 && !(session[0] instanceof Promise)) {
+      if (['POST /login', 'POST /signup'].includes(key)) session[0] = [200, data]
+      if (key === 'POST /logout') session[0] = [401, { detail: 'Unauthorized' }]
+    }
     return new Response(data === undefined ? null : JSON.stringify(data), { status, headers })
   })
   return calls
+}
+
+const mediaListeners = new Set<() => void>()
+
+/** Make the window wide enough for the side menu, or not. The menu button is there if not. */
+export function setWindow(size: 'wide' | 'narrow') {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: size === 'wide',
+    addEventListener: (_: string, listener: () => void) => mediaListeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => mediaListeners.delete(listener),
+  }))
+  mediaListeners.forEach((listener) => listener())
 }
 
 export function renderApp(entry: InitialEntry, appRoutes = routes) {

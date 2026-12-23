@@ -1,6 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { getUser, type User } from './api'
+import { ApiError, getUser, type User } from './api'
 
 const KEY = ['user']
 
@@ -20,6 +20,22 @@ function dropOtherData(client: QueryClient, user: User | null) {
   if (user) client.getMutationCache().findAll({ mutationKey: ['upload'] }).forEach((upload) => {
     if (upload.options.mutationKey?.[1] !== user.id) client.getMutationCache().remove(upload)
   })
+}
+
+/**
+ * Fail if someone else has signed in since this page was drawn, perhaps in another window.
+ * Call it between loading data and showing it. Failing with 401 makes the app look again.
+ */
+export async function checkSameUser(client: QueryClient) {
+  const user = await getUser()
+  if (user?.id !== client.getQueryData<User | null>(KEY)?.id) {
+    throw new ApiError(401, 'Your session has changed.')
+  }
+}
+
+/** Ask again who is signed in, unless that was moments ago. For when the page changes. */
+export function recheckUser(client: QueryClient) {
+  void client.refetchQueries({ queryKey: KEY, stale: true }, { cancelRefetch: false })
 }
 
 /** Make the next page ask the server who is signed in. */

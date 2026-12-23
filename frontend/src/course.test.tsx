@@ -5,7 +5,16 @@ import { fakeApi, renderApp } from './test/app'
 
 const signedIn = {
   'GET /me': [200, { id: 1, email: 'ada@example.com' }] as [number, unknown],
+  'GET /courses': [200, []] as [number, unknown],
   'GET /courses/7': [200, { id: 7, code: 'CSC 201', name: 'Data Structures' }] as [number, unknown],
+}
+const listed = {
+  id: 7,
+  code: 'CSC 201',
+  name: 'Data Structures',
+  files_ready: 0,
+  files_processing: 0,
+  files_failed: 0,
 }
 const note = (id: number, status = 'ready', error = '') => ({ id, name: `week${id}.pdf`, status, error, progress: 40 })
 const file = (name: string) => new File(['%PDF-'], name)
@@ -14,7 +23,7 @@ const picker = () => screen.findByLabelText('Add notes')
 test('the course list links to the course', async () => {
   fakeApi({
     ...signedIn,
-    'GET /courses': [200, [{ id: 7, code: 'CSC 201', name: 'Data Structures' }]],
+    'GET /courses': [200, [listed]],
     'GET /courses/7/notes': [200, []],
   })
   const app = renderApp('/')
@@ -88,7 +97,7 @@ test('uploads carry on while the student is on another page, and still report pr
   const slow = Promise.withResolvers<[number, unknown]>()
   const calls = fakeApi({
     ...signedIn,
-    'GET /courses': [200, [{ id: 7, code: 'CSC 201', name: 'Data Structures' }]],
+    'GET /courses': [200, [listed]],
     'GET /courses/7/notes': [200, []],
     'POST /courses/7/notes': [slow.promise, [400, { detail: 'Upload a PDF.' }]],
   })
@@ -187,7 +196,7 @@ test.each([
   const next = { id, email: `user${id}@example.com` }
   const calls = fakeApi({
     ...signedIn,
-    'GET /me': [[200, { id: 1, email: 'ada@example.com' }], [401]],
+    'GET /me': [signedIn['GET /me'], signedIn['GET /me'], [401]],
     'GET /courses': [200, []],
     'GET /courses/7/notes': [200, []],
     'POST /courses/7/notes': [401, { detail: 'Unauthorized' }],

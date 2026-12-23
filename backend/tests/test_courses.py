@@ -2,10 +2,12 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.test.utils import CaptureQueriesContext
 
 from accounts.models import User
 from courses.models import Course
+from notes.models import Note
 from tests.conftest import PASSWORD, ApiClient
 
 COURSES = "/api/courses"
@@ -36,7 +38,8 @@ def test_create_and_list(ada: ApiClient) -> None:
     assert response.status_code == 201
     course = {"id": Course.objects.get().pk, "code": "CSC 201", "name": "Data Structures"}
     assert response.json() == course
-    assert ada.get(COURSES).json() == [course]
+    no_files = {"files_ready": 0, "files_processing": 0, "files_failed": 0}
+    assert ada.get(COURSES).json() == [course | no_files]
 
 
 def test_list_is_sorted_by_code(ada: ApiClient) -> None:
@@ -53,6 +56,46 @@ def test_students_see_only_their_own_courses(ada: ApiClient) -> None:
     create(bob, "MTH 101")
     assert listed(ada) == ["CSC 201"]
     assert listed(bob) == ["CSC 201", "MTH 101"]
+
+
+def add_files(course: Course, *statuses: str) -> None:
+    for n, status in enumerate(statuses):
+        Note.objects.create(
+            course=course, name="x.pdf", kind="pdf", size=1, sha256=f"{n}", status=status
+        )
+
+
+def test_list_counts_the_files_of_each_course_by_state(ada: ApiClient) -> None:
+    bob = sign_in("bob@example.com")
+    for client in (ada, bob):
+        create(client, "CSC 201")
+        create(client, "MTH 101")
+    csc, mth = Course.objects.filter(owner__email="ada@example.com").order_by("code")
+    add_files(csc, "ready", "ready", "ready", "processing", "processing", "failed")
+    add_files(mth, "failed")
+
+    def counts(client: ApiClient) -> list[tuple[int, int, int]]:
+        return [
+            (course["files_ready"], course["files_processing"], course["files_failed"])
+            for course in client.get(COURSES).json()
+        ]
+
+    assert counts(ada) == [(3, 2, 1), (0, 0, 1)]
+    assert counts(bob) == [(0, 0, 0), (0, 0, 0)]  # the same codes, but another student's files
+
+
+def test_listing_takes_as_many_queries_for_many_courses_as_for_one(
+    ada: ApiClient, django_assert_num_queries: Any
+) -> None:
+    create(ada, "CSC 0")
+    with CaptureQueriesContext(connection) as one:
+        ada.get(COURSES)
+    queries = len(one)  # read now, since the next request clears the log
+    for n in range(1, 5):
+        create(ada, f"CSC {n}")
+    add_files(Course.objects.get(code="CSC 3"), "ready", "failed")
+    with django_assert_num_queries(queries):
+        ada.get(COURSES)
 
 
 def test_owner_cannot_be_chosen(ada: ApiClient) -> None:

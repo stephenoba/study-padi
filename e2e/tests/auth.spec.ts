@@ -25,7 +25,7 @@ test('sign up, reload, sign out and sign in again', async ({ page }) => {
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(heading(page, 'Create your account')).toBeVisible()
   await fill(page, email, PASSWORD, 'Create account')
-  await expect(heading(page, 'Your courses')).toBeVisible()
+  await expect(heading(page, 'Dashboard')).toBeVisible()
 
   await page.reload()
   await expect(page.getByText(email)).toBeVisible()
@@ -38,7 +38,7 @@ test('sign up, reload, sign out and sign in again', async ({ page }) => {
   await fill(page, email, 'not the password', 'Sign in')
   await expect(page.getByRole('alert')).toHaveText('Wrong email or password.')
   await fill(page, email, PASSWORD, 'Sign in')
-  await expect(heading(page, 'Your courses')).toBeVisible()
+  await expect(heading(page, 'Dashboard')).toBeVisible()
 })
 
 test('reset a forgotten password with the emailed link', async ({ page, browser }) => {
@@ -65,7 +65,7 @@ test('reset a forgotten password with the emailed link', async ({ page, browser 
   await page.getByRole('link', { name: 'Go to sign in' }).click()
   await expect(heading(page, 'Sign in')).toBeVisible()
   await fill(page, email, 'a-brand-new-secret', 'Sign in')
-  await expect(heading(page, 'Your courses')).toBeVisible()
+  await expect(heading(page, 'Dashboard')).toBeVisible()
 
   await otherDevice.reload()
   await expect(heading(otherDevice, 'Sign in')).toBeVisible()
@@ -96,6 +96,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('/reset-password#uid=x&token=y')
     await check('Choose a new password')
     await signUp(page, newEmail())
-    await check('Your courses')
+    await check('Dashboard')
   })
 }

@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router, Status
@@ -8,15 +8,23 @@ from ninja.errors import HttpError
 from accounts.schemas import MessageOut
 from accounts.security import current_user
 from courses.models import Course
-from courses.schemas import CourseIn, CourseOut
+from courses.schemas import CourseIn, CourseOut, CourseSummaryOut
 
 router = Router(tags=["courses"])
 
 
-@router.get("", response=list[CourseOut])
+@router.get("", response=list[CourseSummaryOut])
 def list_courses(request: HttpRequest) -> QuerySet[Course]:
-    """Return the signed-in student's courses, by code."""
-    return Course.objects.filter(owner=current_user(request)).order_by("code", "id")
+    """Return the signed-in student's courses, by code, with the state of their files."""
+    return (
+        Course.objects.filter(owner=current_user(request))
+        .annotate(
+            files_ready=Count("notes", filter=Q(notes__status="ready")),
+            files_processing=Count("notes", filter=Q(notes__status="processing")),
+            files_failed=Count("notes", filter=Q(notes__status="failed")),
+        )
+        .order_by("code", "id")
+    )
 
 
 @router.get("/{int:course_id}", response={200: CourseOut, 404: MessageOut})

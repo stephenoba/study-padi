@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { addCourse, checkPage, heading, newEmail, signUp } from './helpers.ts'
+import { addCourse, checkPage, heading, main, newEmail, signUp } from './helpers.ts'
 
 /** A minimal PDF with one line of text on each page. */
 function pdf(...pages: string[]): Buffer {
@@ -44,7 +44,7 @@ const NOTES = pdf(
 async function openCourse(page: Page) {
   await signUp(page, newEmail())
   await addCourse(page, 'CSC 201', 'Data Structures')
-  await page.getByRole('link', { name: 'CSC 201' }).click()
+  await main(page).getByRole('link', { name: 'CSC 201' }).click()
   await expect(heading(page, 'CSC 201')).toBeVisible()
 }
 

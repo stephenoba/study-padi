@@ -13,5 +13,7 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: devices['Desktop Chrome'] },
     { name: 'phone', use: devices['Pixel 7'] },
+    // Safari handles focus and scrolling differently, which the menu depends on.
+    { name: 'safari', use: devices['Desktop Safari'], testMatch: 'dashboard.spec.ts' },
   ],
 })

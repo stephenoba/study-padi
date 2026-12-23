@@ -1,8 +1,9 @@
 import type { RouteObject } from 'react-router'
 
+import { AppShell } from './AppShell'
 import { RequireUser, RequireVisitor } from './guards'
 import { Course } from './pages/Course'
-import { Courses } from './pages/Courses'
+import { Dashboard } from './pages/Dashboard'
 import { ForgotPassword } from './pages/ForgotPassword'
 import { NewCourse } from './pages/NewCourse'
 import { Crashed, NotFound } from './pages/Problem'
@@ -18,9 +19,14 @@ export const routes: RouteObject[] = [
       {
         element: <RequireUser />,
         children: [
-          { path: '/', element: <Courses /> },
-          { path: '/courses/new', element: <NewCourse /> },
-          { path: '/courses/:id', element: <Course /> },
+          {
+            element: <AppShell />,
+            children: [
+              { path: '/', element: <Dashboard /> },
+              { path: '/courses/new', element: <NewCourse /> },
+              { path: '/courses/:id', element: <Course /> },
+            ],
+          },
         ],
       },
       {
