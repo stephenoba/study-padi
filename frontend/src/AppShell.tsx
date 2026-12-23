@@ -113,6 +113,12 @@ function SideMenu() {
             Add a course
           </NavLink>
         </li>
+        <li>
+          <NavLink to="/settings" end>
+            <Icon name="settings" />
+            Settings
+          </NavLink>
+        </li>
       </ul>
       {courses && courses.length > 0 && (
         <>

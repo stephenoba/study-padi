@@ -1,6 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { addCourse, checkPage, heading, main, newEmail, signUp } from './helpers.ts'
+import { clearRateLimits } from '../rate-limits.ts'
+
+test.beforeAll(clearRateLimits)
 
 const course = (page: Page, code: string) => page.getByRole('heading', { level: 3, name: code })
 

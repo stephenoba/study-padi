@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
+import { setUser } from './session'
 import { fakeApi, renderApp } from './test/app'
 
 const signedIn = {
@@ -196,7 +197,7 @@ test.each([
   const next = { id, email: `user${id}@example.com` }
   const calls = fakeApi({
     ...signedIn,
-    'GET /me': [signedIn['GET /me'], signedIn['GET /me'], [401]],
+    'GET /me': [signedIn['GET /me'], [401]],
     'GET /courses': [200, []],
     'GET /courses/7/notes': [200, []],
     'POST /courses/7/notes': [401, { detail: 'Unauthorized' }],
@@ -311,6 +312,7 @@ test('a file that could not be read says why, and can be deleted', async () => {
   await app.user.click(button)
   await waitFor(() => expect(button).not.toBeInTheDocument())
   expect(screen.getByRole('heading', { name: 'Notes' })).toHaveFocus()
+  expect(calls.find((call) => call.key.startsWith('DELETE'))?.user).toBe('1')
 })
 
 const found = { note_id: 1, note_name: 'week1.pdf', location: 'Page 3', text: 'Last in, first out.' }
@@ -363,4 +365,21 @@ test.each(['/courses/8', '/courses/abc'])('%s is not found', async (path) => {
   fakeApi({ ...signedIn, 'GET /courses/8': [404, { detail: 'Not Found' }] })
   renderApp(path)
   await screen.findByRole('heading', { name: 'Page not found' })
+})
+
+test('files still waiting when someone else signs in are never sent', async () => {
+  const slow = Promise.withResolvers<[number, unknown]>()
+  const calls = fakeApi({
+    ...signedIn,
+    'GET /courses/7/notes': [200, []],
+    'POST /courses/7/notes': slow.promise,
+  })
+  const app = renderApp('/courses/7')
+  await app.user.upload(await picker(), [file('a.pdf'), file('b.pdf')])
+  await waitFor(() => expect(posts(calls)).toEqual(['a.pdf']))
+  expect(calls.at(-1)?.user).toBe('1')
+  act(() => void setUser(app.client, { id: 2, email: 'bob@example.com' }))
+  slow.resolve([201, note(1)])
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+  expect(posts(calls)).toEqual(['a.pdf'])
 })

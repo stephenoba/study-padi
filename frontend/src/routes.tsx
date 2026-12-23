@@ -8,6 +8,7 @@ import { ForgotPassword } from './pages/ForgotPassword'
 import { NewCourse } from './pages/NewCourse'
 import { Crashed, NotFound } from './pages/Problem'
 import { ResetPassword } from './pages/ResetPassword'
+import { Settings } from './pages/Settings'
 import { SignIn } from './pages/SignIn'
 import { SignUp } from './pages/SignUp'
 
@@ -25,6 +26,7 @@ export const routes: RouteObject[] = [
               { path: '/', element: <Dashboard /> },
               { path: '/courses/new', element: <NewCourse /> },
               { path: '/courses/:id', element: <Course /> },
+              { path: '/settings', element: <Settings /> },
             ],
           },
         ],

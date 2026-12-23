@@ -1,4 +1,4 @@
-"""CSRF and rate limits for endpoints that work without signing in."""
+"""Who may use an endpoint, and how often."""
 
 import hashlib
 import json
@@ -13,6 +13,7 @@ from django.core.cache import cache
 from django.db import connection, transaction
 from django.http import HttpRequest, HttpResponse
 from ninja.security import APIKeyCookie
+from ninja.security import SessionAuth as NinjaSessionAuth
 from ninja.throttling import BaseThrottle, SimpleRateThrottle
 
 from accounts.models import User, normalize_email
@@ -23,6 +24,21 @@ def current_user(request: HttpRequest) -> User:
     if not isinstance(request.user, User):
         raise TypeError("This endpoint is open to visitors, so it has no current user")
     return request.user
+
+
+class SessionAuth(NinjaSessionAuth):
+    """Need a signed-in user, and the one the page was drawn for if the request says.
+
+    Someone else may have signed in from another window. Without this, what the first
+    student sends from a page still open, such as an API key, would go to that account.
+    """
+
+    def authenticate(self, request: HttpRequest, key: str | None) -> Any:
+        user = super().authenticate(request, key)
+        drawn_for = request.headers.get("X-User-Id")
+        if user is None or drawn_for not in (None, str(user.pk)):
+            return None
+        return user
 
 
 class CsrfOnly(APIKeyCookie):

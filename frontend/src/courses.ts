@@ -1,7 +1,7 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 
 import { createCourse, getCourses } from './api'
-import { checkSameUser } from './session'
+import { currentUserId } from './session'
 
 const KEY = ['courses']
 
@@ -9,18 +9,13 @@ const KEY = ['courses']
 export const useCourses = ({ follow = false } = {}) =>
   useQuery({
     queryKey: KEY,
-    queryFn: async ({ client }) => {
-      const courses = await getCourses()
-      // The navbar already names someone, and the menu and dashboard must never be another's.
-      await checkSameUser(client)
-      return courses
-    },
+    queryFn: ({ client }) => getCourses(currentUserId(client)),
     refetchInterval: ({ state }) =>
       follow && state.data?.some((course) => course.files_processing > 0) ? 2000 : false,
   })
 
 export async function addCourse(client: QueryClient, data: { code: string; name: string }) {
-  await createCourse(data)
+  await createCourse(currentUserId(client), data)
   // Empty the list and load it again, so it's never shown without the new course.
   void client.resetQueries({ queryKey: KEY })
 }

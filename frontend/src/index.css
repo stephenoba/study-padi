@@ -23,6 +23,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
+  accent-color: var(--pen);
   font: 1rem/1.5 'Instrument Sans Variable', system-ui, sans-serif;
 }
 
@@ -895,4 +896,77 @@ button.link {
 
 .passages p {
   white-space: pre-line;
+}
+
+/* Settings */
+
+.section form {
+  max-width: 30rem;
+}
+
+.section .remove {
+  justify-self: start;
+}
+
+.section .search {
+  max-width: none;
+}
+
+.section form .primary {
+  justify-self: start;
+}
+
+.choices {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 0.75rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  border: 1.5px solid var(--line);
+  border-radius: 1rem;
+  font-weight: 400;
+}
+
+.choice:has(:checked) {
+  border-color: var(--pen);
+  background: var(--panel);
+}
+
+.choice:has(:focus-visible) {
+  outline: 3px solid var(--pen);
+  outline-offset: 2px;
+}
+
+.choice:not(:has(:disabled)) {
+  cursor: pointer;
+}
+
+.choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  cursor: inherit;
+  outline: none; /* drawn around the whole choice */
+}
+
+.choice strong {
+  font-weight: 600;
+}
+
+.choice .note {
+  grid-column: 2;
 }

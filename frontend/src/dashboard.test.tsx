@@ -21,6 +21,7 @@ const signedIn = {
   'GET /courses/7': [200, { id: 7, code: 'CSC 201', name: 'Data Structures' }] as [number, unknown],
   'GET /courses/7/notes': [200, []] as [number, unknown],
 }
+const refused: [number, unknown] = [401, { detail: 'Unauthorized' }]
 const title = (name: string) => screen.findByRole('heading', { level: 1, name })
 const menu = () => screen.getByRole('navigation', { name: 'Main' })
 const links = () => within(menu()).getAllByRole('link').map((link) => link.textContent)
@@ -86,9 +87,9 @@ test('a list that belongs to someone who signed in elsewhere is never shown as m
   const bobs = Promise.withResolvers<[number, unknown]>()
   fakeApi({
     ...signedIn,
-    // Drawn for Ada. The check after the update meets Bob, and only then does the page learn it.
-    'GET /me': [[200, ada], [200, ada], [200, bob], bobs.promise],
-    'GET /courses': [[200, [course(7, 'CSC 201', 0, 1)]], [200, [course(9, 'BOB 1')]]],
+    // The API refuses an update for Ada, and only then does the page learn about Bob.
+    'GET /me': [[200, ada], bobs.promise],
+    'GET /courses': [[200, [course(7, 'CSC 201', 0, 1)]], refused, [200, [course(9, 'BOB 1')]]],
   })
   const app = renderApp('/')
   await screen.findByText('Reading 1 file')
@@ -101,25 +102,22 @@ test('a list that belongs to someone who signed in elsewhere is never shown as m
   expect(screen.queryByText('CSC 201')).not.toBeInTheDocument()
 })
 
-test('adding a course after someone else signed in elsewhere shows no mix of the two', async () => {
+test('a course typed before someone else signed in elsewhere is not saved to their account', async () => {
   const bob = { id: 2, email: 'bob@example.com' }
-  const bobs = Promise.withResolvers<[number, unknown]>()
   const calls = fakeApi({
     ...signedIn,
-    'GET /me': [[200, ada], [200, ada], [200, bob], bobs.promise],
+    'GET /me': [[200, ada], [200, bob]],
     'GET /courses': [[200, []], [200, [course(9, 'BOB 1')]]],
-    'POST /courses': [201, course(10, 'ADA 2')],
+    'POST /courses': refused,
   })
   const app = renderApp('/courses/new')
-  await waitFor(() => expect(calls.filter((call) => call.key === 'GET /me')).toHaveLength(2))
   await app.user.type(await screen.findByLabelText('Course code'), 'ADA 2')
   await app.user.type(screen.getByLabelText('Course name'), 'x')
   await app.user.click(screen.getByRole('button', { name: 'Add course' }))
-  await waitFor(() => expect(calls.filter((call) => call.key === 'GET /me').length).toBeGreaterThan(3))
-  expect(screen.queryByText('BOB 1')).not.toBeInTheDocument()
-  bobs.resolve([200, bob])
-  await screen.findByRole('heading', { name: 'BOB 1' })
-  expect(screen.getByText(bob.email)).toBeInTheDocument()
+  await screen.findByText(bob.email)
+  expect(screen.getByLabelText('Course code')).toHaveValue('')
+  expect(calls.find((call) => call.key === 'POST /courses')?.user).toBe('1')
+  expect(calls.filter((call) => call.key === 'GET /courses').map((call) => call.user)).toEqual(['1', '2'])
 })
 
 test('changing pages asks again who is signed in, unless that was moments ago', async () => {
@@ -145,7 +143,7 @@ test('a wide window shows the menu, which marks the current page', async () => {
   fakeApi(signedIn)
   const app = renderApp('/')
   await waitFor(() =>
-    expect(links()).toEqual(['Dashboard', 'Add a course', 'CSC 201', 'MTH 101', 'PHY 1']),
+    expect(links()).toEqual(['Dashboard', 'Add a course', 'Settings', 'CSC 201', 'MTH 101', 'PHY 1']),
   )
   expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
   expect(current()).toEqual(['Dashboard'])
@@ -208,11 +206,11 @@ test('without courses, or if they fail to load, the rest of the menu still works
   fakeApi({ ...signedIn, 'GET /courses': [[200, []], 'offline'] })
   const app = renderApp('/')
   await screen.findByText('Add your first course')
-  expect(links()).toEqual(['Dashboard', 'Add a course'])
+  expect(links()).toEqual(['Dashboard', 'Add a course', 'Settings'])
   expect(within(menu()).queryByText('Your courses')).not.toBeInTheDocument()
   void app.client.resetQueries({ queryKey: ['courses'] })
   await within(menu()).findByText("Your courses can't be listed right now.")
-  expect(links()).toEqual(['Dashboard', 'Add a course'])
+  expect(links()).toEqual(['Dashboard', 'Add a course', 'Settings'])
 })
 
 test('a course that does not exist keeps the menu', async () => {

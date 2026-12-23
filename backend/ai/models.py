@@ -1,0 +1,40 @@
+from typing import ClassVar
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from ai.encryption import decrypt
+
+
+class AISettings(models.Model):
+    """Which model writes a student's lessons. Without a row, it's the local one."""
+
+    class Provider(models.TextChoices):
+        OLLAMA = "ollama"
+        OPENAI = "openai"
+
+    owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_settings"
+    )
+    provider = models.CharField(max_length=10, choices=Provider, default=Provider.OLLAMA)
+    encrypted_openai_key = models.TextField(blank=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=~Q(provider="openai") | ~Q(encrypted_openai_key=""),
+                name="openai_needs_a_key",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"AI settings {self.pk}"
+
+    @property
+    def has_openai_key(self) -> bool:
+        return self.encrypted_openai_key != ""
+
+    def openai_key(self) -> str:
+        """The key itself. Only for calling OpenAI: never return, log or store it."""
+        return decrypt(self.encrypted_openai_key)

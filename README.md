@@ -2,7 +2,7 @@
 
 An AI study companion. Create a course, upload your notes, and get a page to learn from, flash cards and test questions.
 
-So far you can create an account, add your courses, upload notes and search them by meaning. Learning pages, flash cards and test questions come next.
+So far you can create an account, add your courses, upload notes, search them by meaning, and choose which AI model will write your lessons. Learning pages, flash cards and test questions come next.
 
 ## Run it
 
@@ -59,7 +59,7 @@ Open a course and add PDF, DOCX or PPTX files, up to 50 MB each. The `worker` se
 
 - Older DOC and PPT files, scans and photos can't be read yet.
 - The embedding model works best in English.
-- Everything stays on your computer.
+- Your notes stay on your computer.
 
 Without a graphics card, a long file can take minutes: about 0.4 seconds for each passage of 1,200 characters on an Apple M3. Files take turns, so a long one doesn't hold up the rest. On a Mac, your own Ollama is many times faster than the one in Docker, which can't use the graphics chip.
 
@@ -70,6 +70,18 @@ docker compose exec api python manage.py reembed
 ```
 
 Notes can't be searched until they've been embedded again. If some fail, such as when the model wasn't there yet, run `reembed` again.
+
+## Settings page
+
+**Settings** in the menu is where each student chooses what will write their lessons: the built-in model, which runs in Ollama, or GPT with their own OpenAI API key. Lessons themselves come next, so for now the choice is only saved.
+
+- A key is checked with OpenAI before it's saved, by asking for the list of models. That needs an internet connection and is free.
+- Keys are stored encrypted, and the app never shows them again. Remove one there at any time.
+- GPT will send parts of your notes to OpenAI. The built-in model won't.
+
+For local use there is nothing to set up. Anywhere else, set `ENCRYPTION_KEYS`, as described in `backend/.env.example`, and keep a copy somewhere safe: without it, saved API keys can't be read. The key used locally is public, so never use it for real students.
+
+**Replace an encryption key** by putting the new one in front, `ENCRYPTION_KEYS=new,old`, and restarting the API and the worker. Then run `python manage.py reencrypt` where the API runs, with the same settings, and remove the old key once it says so. The compose file always uses the local key, so there is nothing to replace there.
 
 ## Work on the backend
 

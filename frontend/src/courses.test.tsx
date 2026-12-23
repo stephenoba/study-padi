@@ -86,7 +86,7 @@ test('a code that is already used is explained on that field, keeping what was t
 
 test('if the session ends, adding a course goes through sign in and back', async () => {
   fakeApi({
-    'GET /me': [[200, ada], [200, ada], [401]],
+    'GET /me': [[200, ada], [401]],
     'GET /courses': [200, []],
     'POST /courses': [401, { detail: 'Unauthorized' }],
     'POST /login': [200, ada],

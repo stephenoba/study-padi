@@ -10,6 +10,8 @@ export interface Field {
   /** Tells password managers what the field is for. Off if left out. */
   autoComplete?: string
   hint?: string
+  /** For a password field that holds something else. */
+  showLabel?: string
 }
 
 interface Props {
@@ -22,7 +24,8 @@ interface Props {
 
 export function Form({ fields, submitLabel, onSubmit, onDone }: Props) {
   const form = useRef<HTMLFormElement>(null)
-  const mutation = useMutation({ mutationFn: onSubmit })
+  // Forget what was typed as soon as the form is gone. It can be a password or an API key.
+  const mutation = useMutation({ mutationFn: onSubmit, gcTime: 0 })
   const error = mutation.error
   const fieldErrors = error instanceof ApiError ? error.fields : {}
   const unknown = Object.keys(fieldErrors).some((name) => !fields.some((f) => f.name === name))
@@ -81,7 +84,7 @@ function FormField({ field, error }: { field: Field; error?: string }) {
         {isPassword && (
           <button
             type="button"
-            aria-label="Show password"
+            aria-label={field.showLabel ?? 'Show password'}
             aria-pressed={shown}
             onClick={() => setShown(!shown)}
           >

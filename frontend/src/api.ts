@@ -33,6 +33,15 @@ export interface Passage {
   text: string
 }
 
+export type Provider = 'ollama' | 'openai'
+
+export interface AISettings {
+  /** What writes the lessons. */
+  provider: Provider
+  /** The key itself never comes back from the server. */
+  has_openai_key: boolean
+}
+
 export interface Credentials {
   email: string
   password: string
@@ -54,6 +63,12 @@ export class ApiError extends Error {
 
 const CHECK_FIELDS = 'Check the highlighted fields and try again.'
 
+/**
+ * Says who the page was drawn for. The API refuses with a 401 if someone else has signed in
+ * since, perhaps in another window, so nothing is saved to or shown from the wrong account.
+ */
+const drawnFor = (userId: number) => ({ 'X-User-Id': String(userId) })
+
 async function send(path: string, init?: RequestInit): Promise<unknown> {
   let response: Response
   try {
@@ -73,7 +88,7 @@ function toError({ status, headers }: Response, body: unknown): ApiError {
     const wait = minutes > 1 ? `${minutes} minutes` : minutes === 1 ? 'a minute' : 'a few minutes'
     return new ApiError(status, `Too many attempts. Wait ${wait} and try again.`)
   }
-  if (status === 403) {
+  if (status === 403 || (status === 401 && detail === 'Unauthorized')) {
     return new ApiError(status, 'Your session has changed. Reload the page and try again.')
   }
   if ((status < 500 || status === 503) && typeof detail === 'string') return new ApiError(status, detail)
@@ -92,10 +107,15 @@ function csrfCookie(): string | undefined {
   return /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1]
 }
 
-async function change(method: 'POST' | 'DELETE', path: string, data: object = {}) {
+async function change(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  data: object = {},
+  extraHeaders: Record<string, string> = {},
+) {
   // Signing in replaces the token, so read the cookie each time and never keep it.
   if (!csrfCookie()) await send('/auth/csrf')
-  const headers: Record<string, string> = { 'X-CSRFToken': csrfCookie() ?? '' }
+  const headers: Record<string, string> = { ...extraHeaders, 'X-CSRFToken': csrfCookie() ?? '' }
   // The browser sets the type itself for a file, because it includes a boundary.
   const isFile = data instanceof FormData
   if (!isFile) headers['Content-Type'] = 'application/json'
@@ -139,11 +159,12 @@ export async function confirmPasswordReset(data: { uid: string; token: string; p
   }
 }
 
-export const getCourses = async () => (await send('/courses')) as CourseSummary[]
+export const getCourses = async (userId: number) =>
+  (await send('/courses', { headers: drawnFor(userId) })) as CourseSummary[]
 
-export async function createCourse(data: { code: string; name: string }) {
+export async function createCourse(userId: number, data: { code: string; name: string }) {
   try {
-    return (await post('/courses', data)) as Course
+    return (await change('POST', '/courses', data, drawnFor(userId))) as Course
   } catch (error) {
     // The student already has this code, so point at that field.
     if (error instanceof ApiError && error.status === 409) {
@@ -160,7 +181,7 @@ export const getNotes = async (courseId: number) =>
 
 const MAX_MEGABYTES = 50 // the API's MAX_UPLOAD_MEGABYTES
 
-export async function uploadNote(courseId: number, file: File) {
+export async function uploadNote(userId: number, courseId: number, file: File) {
   // Checked here too, so nobody waits for an upload that will be refused.
   if (file.size > MAX_MEGABYTES * 1024 * 1024) {
     throw new ApiError(413, `This file is too large. The limit is ${MAX_MEGABYTES} MB.`)
@@ -172,12 +193,12 @@ export async function uploadNote(courseId: number, file: File) {
   }
   const data = new FormData()
   data.append('file', file)
-  return (await post(`/courses/${courseId}/notes`, data)) as Note
+  return (await change('POST', `/courses/${courseId}/notes`, data, drawnFor(userId))) as Note
 }
 
-export async function deleteNote(courseId: number, noteId: number) {
+export async function deleteNote(userId: number, courseId: number, noteId: number) {
   try {
-    await change('DELETE', `/courses/${courseId}/notes/${noteId}`)
+    await change('DELETE', `/courses/${courseId}/notes/${noteId}`, {}, drawnFor(userId))
   } catch (error) {
     // Already deleted, perhaps in another tab.
     if (!(error instanceof ApiError && error.status === 404)) throw error
@@ -188,3 +209,25 @@ export const searchNotes = async (courseId: number, question: string) =>
   (await send(
     `/courses/${courseId}/notes/search?${new URLSearchParams({ q: question }).toString()}`,
   )) as Passage[]
+
+export const getAISettings = async (userId: number) =>
+  (await send('/ai-settings', { headers: drawnFor(userId) })) as AISettings
+
+export const chooseProvider = async (userId: number, provider: Provider) =>
+  (await change('PUT', '/ai-settings/provider', { provider }, drawnFor(userId))) as AISettings
+
+export async function saveOpenAIKey(userId: number, key: string) {
+  try {
+    const headers = drawnFor(userId)
+    return (await change('PUT', '/ai-settings/openai-key', { key }, headers)) as AISettings
+  } catch (error) {
+    // OpenAI refused it, so point at the field.
+    if (error instanceof ApiError && error.status === 400) {
+      throw new ApiError(400, CHECK_FIELDS, { key: error.message })
+    }
+    throw error
+  }
+}
+
+export const deleteOpenAIKey = async (userId: number) =>
+  (await change('DELETE', '/ai-settings/openai-key', {}, drawnFor(userId))) as AISettings

@@ -5,6 +5,7 @@ const SHAPES = {
   course: 'M12 6.5C10 5 7 4.5 3 4.5v13c4 0 7 .5 9 2 2-1.5 5-2 9-2v-13c-4 0-7 .5-9 2zM12 6.5v13',
   menu: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6L6 18',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   signOut: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H10',
   ready: 'M20 12a8 8 0 1 1-4-6.93M9 11l3 3 8-8',
   reading: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',

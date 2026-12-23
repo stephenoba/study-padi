@@ -40,6 +40,11 @@ def as_list(value: str) -> list[str]:
 
 
 SECRET_KEY = required("SECRET_KEY", debug_default="insecure-local-development-key")
+# These encrypt the API keys that students save. Losing them loses those keys.
+LOCAL_ENCRYPTION_KEY = "aW5zZWN1cmUtbG9jYWwtZGV2ZWxvcG1lbnQta2V5ISE="
+ENCRYPTION_KEYS = as_list(required("ENCRYPTION_KEYS", debug_default=LOCAL_ENCRYPTION_KEY))
+if not DEBUG and LOCAL_ENCRYPTION_KEY in ENCRYPTION_KEYS:
+    raise ImproperlyConfigured("ENCRYPTION_KEYS has the local key, which is public. Make your own")
 ALLOWED_HOSTS = as_list(required("ALLOWED_HOSTS", debug_default="localhost,127.0.0.1"))
 
 # Where the React app is served. Used for links in emails and as a trusted CSRF origin.
@@ -58,6 +63,7 @@ INSTALLED_APPS = [
     "accounts",
     "courses",
     "notes",
+    "ai",
 ]
 
 MIDDLEWARE = [
