@@ -7,7 +7,7 @@ import { vi } from 'vitest'
 import { createQueryClient } from '../queryClient'
 import { routes } from '../routes'
 
-type Answer = [status: number, body?: unknown] | 'offline'
+type Answer = [status: number, body?: unknown, headers?: Record<string, string>] | 'offline'
 type Reply = Answer | Promise<Answer>
 
 export const unexpectedRequests: string[] = []
@@ -27,7 +27,12 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
   )
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const key = `${init.method ?? 'GET'} ${url.replace(/^\/api(\/auth)?/, '')}`
-    const body: unknown = init.body ? JSON.parse(init.body as string) : undefined
+    const body: unknown =
+      init.body instanceof FormData
+        ? Object.fromEntries(init.body)
+        : init.body
+          ? JSON.parse(init.body as string)
+          : undefined
     calls.push({ key, body, csrf: new Headers(init.headers).get('X-CSRFToken') })
     if (key === 'GET /csrf') {
       document.cookie = 'csrftoken=test-token'
@@ -38,8 +43,8 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
     if (!reply) unexpectedRequests.push(key)
     const answer = (await reply) ?? 'offline'
     if (answer === 'offline') throw new TypeError('Failed to fetch')
-    const [status, data] = answer
-    return new Response(data === undefined ? null : JSON.stringify(data), { status })
+    const [status, data, headers] = answer
+    return new Response(data === undefined ? null : JSON.stringify(data), { status, headers })
   })
   return calls
 }

@@ -1,6 +1,7 @@
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.shortcuts import get_object_or_404
 from ninja import Router, Status
 from ninja.errors import HttpError
 
@@ -16,6 +17,11 @@ router = Router(tags=["courses"])
 def list_courses(request: HttpRequest) -> QuerySet[Course]:
     """Return the signed-in student's courses, by code."""
     return Course.objects.filter(owner=current_user(request)).order_by("code", "id")
+
+
+@router.get("/{int:course_id}", response={200: CourseOut, 404: MessageOut})
+def get_course(request: HttpRequest, course_id: int) -> Course:
+    return get_object_or_404(Course, pk=course_id, owner=current_user(request))
 
 
 @router.post("", response={201: CourseOut, 409: MessageOut})

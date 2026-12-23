@@ -5,6 +5,7 @@ from ninja.security import django_auth
 
 from accounts.api import router as auth_router
 from courses.api import router as courses_router
+from notes.api import router as notes_router
 
 # Endpoints need a signed-in user unless they opt out with auth=None or auth=csrf_only.
 api = NinjaAPI(
@@ -15,3 +16,4 @@ api = NinjaAPI(
 )
 api.add_router("/auth", auth_router)
 api.add_router("/courses", courses_router)
+api.add_router("/courses/{int:course_id}/notes", notes_router)

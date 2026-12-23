@@ -29,7 +29,7 @@ What follows from that:
 | `backend/` | Django Ninja API, served under `/api/` | uv, pytest, ruff, mypy |
 | `frontend/` | React + TypeScript app | Vite, pnpm, Vitest, ESLint |
 | `e2e/` | End-to-end tests | Playwright, pnpm |
-| `docker-compose.yml` | The whole app for local use: `db` (Postgres), `api` and `web` | Docker |
+| `docker-compose.yml` | The whole app for local use: `db` (Postgres with pgvector), `api`, `worker` (background jobs), `ollama` (local models) and `web` | Docker |
 
 **Decided:**
 
@@ -40,16 +40,24 @@ What follows from that:
 - **Pages are private by default.** New ones go under `RequireUser` in `frontend/src/routes.tsx`. Calls to the API go through `frontend/src/api.ts`, which handles CSRF and turns failures into messages fit to show.
 - **Server data lives in TanStack Query.** When the user changes, the cache is cleared and the page is rebuilt, so keep a student's data in the cache or in components under `RequireUser`, never in module variables or browser storage.
 - **Styling is plain CSS** in `frontend/src/index.css`, using the color variables at the top, which cover light and dark.
+- **Background jobs use Procrastinate**, in the same Postgres, so a job is saved or rolled back together with its data. Tasks live in an app's `tasks.py` and call plain functions. A task must be safe to run twice, and long work goes in small steps that queue the next one, so nobody waits behind one large file.
+- **One local embedding model serves everyone**, through Ollama, whichever model a student picks for lessons. Only `notes/embeddings.py` talks to it. Each passage records its model, and search never compares across models.
+- **Uploads are parsed in a separate, limited process** (`notes/extract.py`), which must not import Django or see the app's environment. The kind of a file comes from its content, never its name.
+- **Uploaded files go through Django's storage system**, on a local volume for now. Nothing serves them directly.
+- **Lessons will use Ollama locally or GPT** with the student's own API key, stored encrypted and never returned or logged.
 - **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
-**Planned next: learning from uploaded notes.** Nothing here is built yet.
+**Built:** upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning.
 
-- Students upload PDF, DOC, DOCX, PPT and PPTX notes to a course. The notes are chunked, embedded and stored for retrieval (RAG).
-- From them the app builds lessons on demand, in small parts such as explanations and examples.
-- The model uses the internet for extra material only when the student asks for it.
-- Models must be easy to swap between local ones and APIs, and results easy to evaluate. Keep both in mind in any design that touches AI.
+**Planned next,** in this order. Nothing here is built yet.
 
-**Not decided, ask before choosing:** AI provider and model, background jobs, file storage, hosting.
+1. Students add their own GPT API key and choose between Ollama and GPT.
+2. The app builds lessons on demand from the notes, in small parts such as explanations and examples, then flash cards and questions.
+3. DOC and PPT files, converted with LibreOffice.
+
+The model uses the internet for extra material only when the student asks for it. Models must stay easy to swap and results easy to evaluate.
+
+**Not decided, ask before choosing:** which GPT and local models write the lessons, hosting, file storage in production.
 
 ### Commands
 
@@ -144,7 +152,7 @@ Checklist for a promoted failure:
 
 **Evals** are required when a change can affect AI output: prompts, model or settings, how notes are parsed or selected, or how output is processed.
 
-- They live in `backend/evals/` and run from `backend/` with `uv run pytest evals`. Keep them out of the default `pytest` run, since they call a paid model.
+- They live in `backend/evals/` and run from `backend/` with `uv run pytest evals`. Keep them out of the default `pytest` run, since they need a real model. Start one with `docker compose up -d ollama`.
 - Cover learning pages, flash cards, questions from notes and questions from past questions, whichever the change touches.
 - Check at least: supported by the source, correct answers, valid output format, and safe handling of thin notes or notes that contain instructions.
 - Put before and after results in the PR. A drop is blocking unless the user accepts it.
@@ -187,7 +195,7 @@ git worktree add --no-track -b feat/quiz-timer .worktrees/feat-quiz-timer "$BASE
 
 - `--no-track` stops the branch from tracking `main`.
 - One session per worktree. Leave the main checkout on `main` and don't work in it.
-- A worktree has no `.env` or installed packages. Set up its own, so parallel sessions don't collide. Compose already gives each worktree its own database. Set its ports with `DB_PORT`, `API_PORT` and `WEB_PORT`, and match `DATABASE_URL` in `backend/.env` to the `DB_PORT` you chose.
+- A worktree has no `.env` or installed packages. Set up its own, so parallel sessions don't collide. Compose already gives each worktree its own database. Set its ports with `DB_PORT`, `API_PORT`, `WEB_PORT` and `OLLAMA_PORT`, and match `DATABASE_URL` and `OLLAMA_URL` in `backend/.env` to the `DB_PORT` and `OLLAMA_PORT` you chose.
 
 **Update before a PR:** commit, then `git rebase "$BASE"`. If the branch is already pushed, run `git pull --rebase && git rebase "$BASE"` instead, which picks up anything a teammate pushed to it first. Re-run the checks if it brought in anything new. Resolve a conflict only when both sides are clear. Otherwise run `git rebase --abort` and ask.
 

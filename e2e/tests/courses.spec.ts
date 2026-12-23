@@ -1,14 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { checkPage, heading, newEmail, signUp } from './helpers.ts'
-
-async function addCourse(page: Page, code: string, name: string) {
-  await page.getByRole('link', { name: 'Add a course' }).click()
-  await expect(heading(page, 'Add a course')).toBeVisible()
-  await page.getByLabel('Course code').fill(code)
-  await page.getByLabel('Course name').fill(name)
-  await page.keyboard.press('Enter')
-}
+import { addCourse, checkPage, heading, newEmail, signUp } from './helpers.ts'
 
 const course = (page: Page, code: string) => page.getByRole('heading', { level: 2, name: code })
 

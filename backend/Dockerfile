@@ -18,7 +18,7 @@ RUN uv sync --locked --no-dev
 COPY . .
 RUN DEBUG=true python manage.py collectstatic --noinput
 
-RUN useradd --uid 1000 --create-home app
+RUN useradd --uid 1000 --create-home app && mkdir -p /data/media && chown -R app /data
 USER app
 
 EXPOSE 8000

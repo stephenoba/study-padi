@@ -29,3 +29,11 @@ export async function checkPage(page: Page, name: string) {
   )
   expect(overflow).toBe(0)
 }
+
+export async function addCourse(page: Page, code: string, name: string) {
+  await page.getByRole('link', { name: 'Add a course' }).click()
+  await expect(heading(page, 'Add a course')).toBeVisible()
+  await page.getByLabel('Course code').fill(code)
+  await page.getByLabel('Course name').fill(name)
+  await page.keyboard.press('Enter')
+}
