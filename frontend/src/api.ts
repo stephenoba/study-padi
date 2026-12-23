@@ -3,6 +3,12 @@ export interface User {
   email: string
 }
 
+export interface Course {
+  id: number
+  code: string
+  name: string
+}
+
 export interface Credentials {
   email: string
   password: string
@@ -21,6 +27,8 @@ export class ApiError extends Error {
     this.fields = fields
   }
 }
+
+const CHECK_FIELDS = 'Check the highlighted fields and try again.'
 
 async function send(path: string, init?: RequestInit): Promise<unknown> {
   let response: Response
@@ -49,7 +57,7 @@ function toError(status: number, body: unknown): ApiError {
     for (const { loc, msg } of detail as { loc: (string | number)[]; msg: string }[]) {
       fields[String(loc.at(-1))] = msg.replace(/^Value error, /, '')
     }
-    return new ApiError(status, 'Check the highlighted fields and try again.', fields)
+    return new ApiError(status, CHECK_FIELDS, fields)
   }
   return new ApiError(status, 'Something went wrong on our side. Try again in a moment.')
 }
@@ -98,6 +106,20 @@ export async function confirmPasswordReset(data: { uid: string; token: string; p
   } catch (error) {
     if (error instanceof ApiError && (error.fields.uid || error.fields.token)) {
       throw new ApiError(error.status, 'This reset link is invalid or has expired.')
+    }
+    throw error
+  }
+}
+
+export const getCourses = async () => (await send('/courses')) as Course[]
+
+export async function createCourse(data: { code: string; name: string }) {
+  try {
+    return (await post('/courses', data)) as Course
+  } catch (error) {
+    // The student already has this code, so point at that field.
+    if (error instanceof ApiError && error.status === 409) {
+      throw new ApiError(409, CHECK_FIELDS, { code: error.message })
     }
     throw error
   }

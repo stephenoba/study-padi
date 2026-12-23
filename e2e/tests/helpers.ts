@@ -1,0 +1,31 @@
+import { randomUUID } from 'node:crypto'
+
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Page } from '@playwright/test'
+
+export const PASSWORD = 'correct-horse-battery'
+export const newEmail = () => `e2e-${randomUUID()}@example.com`
+export const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+
+export async function fill(page: Page, email: string, password: string, button: string) {
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: button }).click()
+}
+
+export async function signUp(page: Page, email: string) {
+  await page.goto('/signup')
+  await fill(page, email, PASSWORD, 'Create account')
+  await expect(heading(page, 'Your courses')).toBeVisible()
+}
+
+/** Check accessibility, and that nothing makes the page scroll sideways. */
+export async function checkPage(page: Page, name: string) {
+  await expect(heading(page, name)).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.html)])).toEqual([])
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBe(0)
+}

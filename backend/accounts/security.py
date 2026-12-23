@@ -14,7 +14,14 @@ from django.http import HttpRequest, HttpResponse
 from ninja.security import APIKeyCookie
 from ninja.throttling import BaseThrottle, SimpleRateThrottle
 
-from accounts.models import normalize_email
+from accounts.models import User, normalize_email
+
+
+def current_user(request: HttpRequest) -> User:
+    """Return the signed-in user, for endpoints that need one."""
+    if not isinstance(request.user, User):
+        raise TypeError("This endpoint is open to visitors, so it has no current user")
+    return request.user
 
 
 class CsrfOnly(APIKeyCookie):

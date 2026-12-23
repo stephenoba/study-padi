@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 
 import { confirmPasswordReset } from '../api'
-import { AuthForm } from '../AuthForm'
+import { Form } from '../Form'
 import { AuthPage } from '../AuthPage'
 import { newPasswordField } from '../fields'
 import { forgetUser } from '../session'
@@ -68,7 +68,7 @@ function ChoosePassword({ link }: { link: ResetLink }) {
 
   return (
     <AuthPage title="Choose a new password" intro="You'll be signed out on all your devices.">
-      <AuthForm
+      <Form
         fields={[{ ...newPasswordField, label: 'New password' }]}
         submitLabel="Save password"
         onSubmit={async ({ password = '' }) => {

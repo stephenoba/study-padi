@@ -6,8 +6,9 @@ import { ApiError } from './api'
 export interface Field {
   name: string
   label: string
-  type: 'email' | 'password'
-  autoComplete: string
+  type: 'email' | 'password' | 'text'
+  /** Tells password managers what the field is for. Off if left out. */
+  autoComplete?: string
   hint?: string
 }
 
@@ -15,9 +16,11 @@ interface Props {
   fields: Field[]
   submitLabel: string
   onSubmit: (values: Record<string, string>) => Promise<unknown>
+  /** Runs after a successful submit, unless the user has already left the page. */
+  onDone?: () => void
 }
 
-export function AuthForm({ fields, submitLabel, onSubmit }: Props) {
+export function Form({ fields, submitLabel, onSubmit, onDone }: Props) {
   const form = useRef<HTMLFormElement>(null)
   const mutation = useMutation({ mutationFn: onSubmit })
   const error = mutation.error
@@ -34,7 +37,8 @@ export function AuthForm({ fields, submitLabel, onSubmit }: Props) {
     event.preventDefault()
     if (mutation.isPending) return
     const data = new FormData(event.currentTarget)
-    mutation.mutate(Object.fromEntries(fields.map(({ name }) => [name, data.get(name) as string])))
+    const values = fields.map(({ name }) => [name, data.get(name) as string])
+    mutation.mutate(Object.fromEntries(values) as Record<string, string>, { onSuccess: onDone })
   }
 
   return (
@@ -69,8 +73,7 @@ function FormField({ field, error }: { field: Field; error?: string }) {
           id={id}
           name={field.name}
           type={shown ? 'text' : field.type}
-          autoComplete={field.autoComplete}
-          maxLength={isPassword ? 128 : 254}
+          autoComplete={field.autoComplete ?? 'off'}
           required
           aria-invalid={error ? true : undefined}
           aria-describedby={description ? `${id}-note` : undefined}

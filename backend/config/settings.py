@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "ninja",
     "accounts",
+    "courses",
 ]
 
 MIDDLEWARE = [

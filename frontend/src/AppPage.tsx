@@ -1,10 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 
-import { signOut } from '../api'
-import { PageHeading } from '../PageHeading'
-import { setUser, useSession } from '../session'
+import { signOut } from './api'
+import { PageHeading } from './PageHeading'
+import { setUser, useSession } from './session'
 
-export function Home() {
+/** The frame around every signed-in page. */
+export function AppPage({ title, children }: { title: string; children: ReactNode }) {
   const client = useQueryClient()
   const { data: user } = useSession()
   const leave = useMutation({ mutationFn: signOut, onSuccess: () => setUser(client, null) })
@@ -12,7 +15,9 @@ export function Home() {
   return (
     <>
       <header className="topbar">
-        <span className="wordmark">study_padi</span>
+        <Link to="/" className="wordmark">
+          study_padi
+        </Link>
         <span className="account">{user?.email}</span>
         <button
           type="button"
@@ -22,19 +27,14 @@ export function Home() {
           Sign out
         </button>
       </header>
-      <main className="home">
+      <main className="app">
         {leave.error && (
           <p className="alert" role="alert">
             {leave.error.message}
           </p>
         )}
-        <PageHeading>Your courses</PageHeading>
-        <div className="empty">
-          <h2>Courses are coming next</h2>
-          <p>
-            You'll add your notes here and get a page to learn from, flash cards and test questions.
-          </p>
-        </div>
+        <PageHeading>{title}</PageHeading>
+        {children}
       </main>
     </>
   )

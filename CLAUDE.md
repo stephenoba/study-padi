@@ -42,6 +42,13 @@ What follows from that:
 - **Styling is plain CSS** in `frontend/src/index.css`, using the color variables at the top, which cover light and dark.
 - **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
+**Planned next: learning from uploaded notes.** Nothing here is built yet.
+
+- Students upload PDF, DOC, DOCX, PPT and PPTX notes to a course. The notes are chunked, embedded and stored for retrieval (RAG).
+- From them the app builds lessons on demand, in small parts such as explanations and examples.
+- The model uses the internet for extra material only when the student asks for it.
+- Models must be easy to swap between local ones and APIs, and results easy to evaluate. Keep both in mind in any design that touches AI.
+
 **Not decided, ask before choosing:** AI provider and model, background jobs, file storage, hosting.
 
 ### Commands

@@ -242,6 +242,7 @@ label {
 }
 
 .primary {
+  justify-self: start;
   min-height: 2.9rem;
   padding: 0.6rem 1.4rem;
   border: 0;
@@ -249,6 +250,11 @@ label {
   background: var(--pen);
   color: var(--on-pen);
   font-weight: 600;
+  text-decoration: none;
+}
+
+form .primary {
+  justify-self: stretch;
 }
 
 .alert {
@@ -303,7 +309,7 @@ button.link {
   font-weight: 600;
 }
 
-.home {
+.app {
   display: grid;
   gap: 1.75rem;
   max-width: 70rem;
@@ -324,6 +330,54 @@ button.link {
   font-size: 1.35rem;
 }
 
-.empty p {
-  max-width: 34rem;
+.empty :focus-visible {
+  outline-color: #1b2140; /* the usual color fades into the yellow in dark mode */
+}
+
+.empty .primary {
+  margin-top: 1rem;
+  background: #1b2140;
+  color: #ffffff;
+}
+
+.narrow {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: start;
+  max-width: 25rem;
+}
+
+.narrow form {
+  width: 100%;
+}
+
+.problem {
+  display: grid;
+  gap: 1rem;
+}
+
+.courses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.courses li {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-height: 8rem;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: var(--field);
+  color: #1b2140;
+  overflow-wrap: anywhere;
+}
+
+.courses h2 {
+  font-size: 1.35rem;
+  line-height: 1.2;
 }

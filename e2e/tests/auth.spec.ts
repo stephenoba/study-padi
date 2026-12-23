@@ -1,24 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 
-import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-const PASSWORD = 'correct-horse-battery'
-const newEmail = () => `e2e-${randomUUID()}@example.com`
-const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
-
-async function fill(page: Page, email: string, password: string, button: string) {
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: button }).click()
-}
-
-async function signUp(page: Page, email: string) {
-  await page.goto('/signup')
-  await fill(page, email, PASSWORD, 'Create account')
-  await expect(heading(page, 'Your courses')).toBeVisible()
-}
+import { checkPage, fill, heading, newEmail, PASSWORD, signUp } from './helpers.ts'
 
 /** Local emails are printed in the API's log. */
 async function resetLink(email: string): Promise<string> {
@@ -101,15 +85,7 @@ test('signing out in one tab signs out the other', async ({ page, context }) => 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`pages are accessible and fit the screen in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
-    const check = async (name: string) => {
-      await expect(heading(page, name)).toBeVisible()
-      const { violations } = await new AxeBuilder({ page }).analyze()
-      expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.html)])).toEqual([])
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(0)
-    }
+    const check = (name: string) => checkPage(page, name)
     await page.goto('/login')
     await check('Sign in')
     await fill(page, newEmail(), 'wrong', 'Sign in')

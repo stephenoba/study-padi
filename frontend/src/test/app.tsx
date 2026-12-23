@@ -13,7 +13,7 @@ type Reply = Answer | Promise<Answer>
 export const unexpectedRequests: string[] = []
 
 /**
- * Stand in for the API. Each key is "METHOD /path" under /api/auth. A list is played in
+ * Stand in for the API. Each key is "METHOD /path", without /api or /api/auth. A list is played in
  * order and its last reply repeats. A promise holds the reply back until it resolves.
  * A request without a reply fails the test, through the check in setup.ts.
  */
@@ -26,7 +26,7 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
     ]),
   )
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const key = `${init.method ?? 'GET'} ${url.replace('/api/auth', '')}`
+    const key = `${init.method ?? 'GET'} ${url.replace(/^\/api(\/auth)?/, '')}`
     const body: unknown = init.body ? JSON.parse(init.body as string) : undefined
     calls.push({ key, body, csrf: new Headers(init.headers).get('X-CSRFToken') })
     if (key === 'GET /csrf') {
