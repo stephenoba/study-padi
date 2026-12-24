@@ -1,8 +1,8 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
 import {
-  chooseProvider,
+  chooseModel,
   createCourse,
   deleteNote,
   deleteOpenAIKey,
@@ -16,13 +16,20 @@ import { fakeApi, renderApp } from './test/app'
 
 const ada = { id: 1, email: 'ada@example.com' }
 type Reply = [number, unknown]
-const settings = (provider: string, hasKey: boolean): Reply => [
+const settings = (provider: string, hasKey: boolean, models = {}): Reply => [
   200,
-  { provider, has_openai_key: hasKey },
+  {
+    provider,
+    openai_model: 'gpt-6-luna',
+    ollama_model: 'gemma4:e4b',
+    has_openai_key: hasKey,
+    ...models,
+  },
 ]
 const signedIn: Record<string, Reply> = { 'GET /me': [200, ada], 'GET /courses': [200, []] }
-const builtIn = () => screen.findByRole('radio', { name: 'The built-in model' })
+const local = () => screen.findByRole('radio', { name: 'A local model' })
 const gpt = () => screen.findByRole('radio', { name: 'GPT' })
+const model = (name: string) => screen.getByRole('radio', { name })
 const SECRET = 'sk-abcdefghijklmnopqrstuv'
 
 test('the menu leads to the settings, where GPT waits for a key', async () => {
@@ -31,7 +38,7 @@ test('the menu leads to the settings, where GPT waits for a key', async () => {
   await app.user.click(await screen.findByRole('button', { name: 'Menu' }))
   await app.user.click(screen.getByRole('link', { name: 'Settings' }))
   await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toHaveFocus())
-  expect(await builtIn()).toBeChecked()
+  expect(await local()).toBeChecked()
   expect(await gpt()).toBeDisabled()
   expect(await gpt()).toHaveAccessibleDescription(/Add your OpenAI API key/)
   expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument()
@@ -45,7 +52,7 @@ test('add a key, then choose GPT', async () => {
     ...signedIn,
     'GET /ai-settings': settings('ollama', false),
     'PUT /ai-settings/openai-key': settings('ollama', true),
-    'PUT /ai-settings/provider': settings('openai', true),
+    'PUT /ai-settings/model': settings('openai', true),
   })
   const app = renderApp('/settings')
   const field = await screen.findByLabelText('API key')
@@ -60,12 +67,12 @@ test('add a key, then choose GPT', async () => {
   expect(calls.at(-1)).toMatchObject({ body: { key: SECRET }, csrf: 'test-token', user: '1' })
 
   await app.user.click(await gpt())
-  expect(calls.some((call) => call.key.endsWith('/provider'))).toBe(false) // only when saved
+  expect(calls.some((call) => call.key.endsWith('/model'))).toBe(false) // only when saved
   await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
   await screen.findByText('Choice saved.')
   expect(await gpt()).toBeChecked()
-  expect(calls.at(-1)).toMatchObject({ body: { provider: 'openai' }, user: '1' })
-  await app.user.click(await builtIn())
+  expect(calls.at(-1)).toMatchObject({ body: { model: 'gpt-6-luna' }, user: '1' })
+  await app.user.click(await local())
   expect(screen.queryByText('Choice saved.')).not.toBeInTheDocument()
 })
 
@@ -116,7 +123,7 @@ test('if OpenAI is away, that is said without blaming the key', async () => {
   expect(screen.getByLabelText('API key')).toBeValid()
 })
 
-test('removing the key asks first, and goes back to the built-in model', async () => {
+test('removing the key asks first, and goes back to the local model', async () => {
   const calls = fakeApi({
     ...signedIn,
     'GET /ai-settings': settings('openai', true),
@@ -132,7 +139,7 @@ test('removing the key asks first, and goes back to the built-in model', async (
   confirm.mockReturnValue(true)
   await app.user.click(button)
   await screen.findByText('Key removed.')
-  expect(await builtIn()).toBeChecked()
+  expect(await local()).toBeChecked()
   expect(await gpt()).toBeDisabled()
   expect(screen.getByRole('heading', { name: 'OpenAI API key' })).toHaveFocus()
 })
@@ -141,7 +148,7 @@ test('a choice that could not be saved says why', async () => {
   fakeApi({
     ...signedIn,
     'GET /ai-settings': settings('ollama', true),
-    'PUT /ai-settings/provider': [409, { detail: 'Add your OpenAI API key first.' }],
+    'PUT /ai-settings/model': [409, { detail: 'Add your OpenAI API key first.' }],
   })
   const app = renderApp('/settings')
   await app.user.click(await gpt())
@@ -156,7 +163,7 @@ test('settings that fail to load can be retried', async () => {
   })
   const app = renderApp('/settings')
   await app.user.click(await screen.findByRole('button', { name: 'Try again' }))
-  expect(await builtIn()).toBeChecked()
+  expect(await local()).toBeChecked()
 })
 
 test.each<[string, () => Promise<unknown>]>([
@@ -165,7 +172,7 @@ test.each<[string, () => Promise<unknown>]>([
   ['POST /courses/7/notes', () => uploadNote(5, 7, new File(['%PDF-'], 'a.pdf'))],
   ['DELETE /courses/7/notes/3', () => deleteNote(5, 7, 3)],
   ['GET /ai-settings', () => getAISettings(5)],
-  ['PUT /ai-settings/provider', () => chooseProvider(5, 'openai')],
+  ['PUT /ai-settings/model', () => chooseModel(5, 'gpt-6-luna')],
   ['PUT /ai-settings/openai-key', () => saveOpenAIKey(5, SECRET)],
   ['DELETE /ai-settings/openai-key', () => deleteOpenAIKey(5)],
 ])('%s says who the page was drawn for, and explains a refusal', async (key, call) => {
@@ -239,7 +246,7 @@ test('a pick that was never saved does not come back with a new key', async () =
   await app.user.type(screen.getByLabelText('API key'), SECRET)
   await app.user.click(screen.getByRole('button', { name: 'Save key' }))
   await screen.findByText(/^Key saved/)
-  expect(await builtIn()).toBeChecked()
+  expect(await local()).toBeChecked()
 })
 
 test('choices are saved one at a time, and a pick made meanwhile is kept', async () => {
@@ -247,24 +254,24 @@ test('choices are saved one at a time, and a pick made meanwhile is kept', async
   const calls = fakeApi({
     ...signedIn,
     'GET /ai-settings': settings('ollama', true),
-    'PUT /ai-settings/provider': [slow.promise, settings('ollama', true)] as never,
+    'PUT /ai-settings/model': [slow.promise, settings('ollama', true)] as never,
   })
   const saves = () =>
-    calls.filter((call) => call.key.endsWith('/provider')).map((call) => call.body)
+    calls.filter((call) => call.key.endsWith('/model')).map((call) => call.body)
   const app = renderApp('/settings')
   await app.user.click(await gpt())
   await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
-  await app.user.click(await builtIn())
+  await app.user.click(await local())
   await app.user.click(screen.getByRole('button', { name: 'One moment…' }))
-  expect(saves()).toEqual([{ provider: 'openai' }])
+  expect(saves()).toEqual([{ model: 'gpt-6-luna' }])
   slow.resolve(settings('openai', true))
   const button = await screen.findByRole('button', { name: 'Save choice' })
-  expect(await builtIn()).toBeChecked()
+  expect(await local()).toBeChecked()
   expect(screen.queryByText('Choice saved.')).not.toBeInTheDocument() // GPT was, not this
   await app.user.click(button)
   await screen.findByText('Choice saved.')
-  expect(saves()).toEqual([{ provider: 'openai' }, { provider: 'ollama' }])
-  expect(await builtIn()).toBeChecked()
+  expect(saves()).toEqual([{ model: 'gpt-6-luna' }, { model: 'gemma4:e4b' }])
+  expect(await local()).toBeChecked()
 })
 
 test('an old problem with removing a key goes away when a new key is saved', async () => {
@@ -282,4 +289,117 @@ test('an old problem with removing a key goes away when a new key is saved', asy
   await app.user.click(screen.getByRole('button', { name: 'Replace key' }))
   await screen.findByText('Key replaced.')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('each provider has its own models, with what to know about each', async () => {
+  fakeApi({ ...signedIn, 'GET /ai-settings': settings('ollama', true) })
+  const app = renderApp('/settings')
+  await local()
+  const names = () =>
+    within(screen.getByRole('group', { name: /^Which/ }))
+      .getAllByRole('radio')
+      .map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent)
+  expect(names()).toEqual(['Gemma 4 E4B', 'Gemma 4 E2B'])
+  expect(model('Gemma 4 E4B')).toBeChecked()
+  expect(model('Gemma 4 E4B')).toHaveAccessibleDescription(/16 GB of memory/)
+  await app.user.click(await gpt())
+  expect(names()).toEqual(['GPT-6 Luna', 'GPT-6.1 Terra'])
+  expect(model('GPT-6 Luna')).toBeChecked()
+  for (const name of names()) {
+    const button = screen.getByRole('button', { name: `About ${name}` })
+    const tip = document.getElementById(button.getAttribute('interestfor')!)!
+    expect(button).toHaveAttribute('popovertarget', tip.id)
+    expect(within(tip).getAllByRole('term', { hidden: true }).map((term) => term.textContent)).toEqual([
+      'Needs',
+      'Strengths',
+      'Weaknesses',
+    ])
+  }
+})
+
+test('a model is saved, and the one picked for the other provider is kept', async () => {
+  const terra = { openai_model: 'gpt-6.1-terra' }
+  const calls = fakeApi({
+    ...signedIn,
+    'GET /ai-settings': settings('ollama', true, terra),
+    'PUT /ai-settings/model': settings('ollama', true, { ...terra, ollama_model: 'gemma4:e2b' }),
+  })
+  const app = renderApp('/settings')
+  await local()
+  await app.user.click(model('Gemma 4 E2B'))
+  await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
+  await screen.findByText('Choice saved.')
+  expect(calls.at(-1)).toMatchObject({ body: { model: 'gemma4:e2b' }, user: '1' })
+  expect(model('Gemma 4 E2B')).toBeChecked()
+  await app.user.click(await gpt())
+  expect(model('GPT-6.1 Terra')).toBeChecked()
+  expect(screen.queryByText('Choice saved.')).not.toBeInTheDocument()
+})
+
+test('a model picked while another is being saved is not lost', async () => {
+  const slow = Promise.withResolvers<Reply>()
+  fakeApi({
+    ...signedIn,
+    'GET /ai-settings': settings('openai', true),
+    'PUT /ai-settings/model': slow.promise,
+  })
+  const app = renderApp('/settings')
+  await gpt()
+  await app.user.click(model('GPT-6.1 Terra'))
+  await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
+  await app.user.click(model('GPT-6 Luna'))
+  slow.resolve(settings('openai', true, { openai_model: 'gpt-6.1-terra' }))
+  await screen.findByRole('button', { name: 'Save choice' })
+  expect(model('GPT-6 Luna')).toBeChecked()
+  expect(screen.queryByText('Choice saved.')).not.toBeInTheDocument()
+})
+
+test('adding a key keeps an unsaved local pick, and a save that fails meanwhile is still told', async () => {
+  const slow = Promise.withResolvers<Reply>()
+  fakeApi({
+    ...signedIn,
+    'GET /ai-settings': settings('ollama', false),
+    'PUT /ai-settings/model': slow.promise,
+    'PUT /ai-settings/openai-key': settings('ollama', true),
+  })
+  const app = renderApp('/settings')
+  await local()
+  await app.user.click(model('Gemma 4 E2B'))
+  await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
+  await app.user.type(screen.getByLabelText('API key'), SECRET)
+  await app.user.click(screen.getByRole('button', { name: 'Save key' }))
+  await screen.findByText(/^Key saved/)
+  expect(model('Gemma 4 E2B')).toBeChecked()
+  slow.resolve([500, {}])
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(model('Gemma 4 E2B')).toBeChecked()
+})
+
+test('removing the key after GPT was saved does not say the local model was', async () => {
+  fakeApi({
+    ...signedIn,
+    'GET /ai-settings': settings('ollama', true),
+    'PUT /ai-settings/model': settings('openai', true),
+    'DELETE /ai-settings/openai-key': settings('ollama', false),
+  })
+  vi.stubGlobal('confirm', () => true)
+  const app = renderApp('/settings')
+  await app.user.click(await gpt())
+  await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
+  await screen.findByText('Choice saved.')
+  await app.user.click(screen.getByRole('button', { name: 'Remove key' }))
+  await screen.findByText('Key removed.')
+  expect(await local()).toBeChecked()
+  expect(screen.queryByText('Choice saved.')).not.toBeInTheDocument()
+})
+
+test('where hints are unknown, an explanation still closes with a click elsewhere', async () => {
+  fakeApi({ ...signedIn, 'GET /ai-settings': settings('ollama', false) })
+  renderApp('/settings')
+  await local()
+  const button = screen.getByRole('button', { name: 'About Gemma 4 E4B' })
+  const tip = document.getElementById(button.getAttribute('popovertarget')!)!
+  tip.popover = 'manual' // what these browsers make of "hint"
+  fireEvent(tip, Object.assign(new Event('beforetoggle'), { newState: 'open' }))
+  expect(tip.popover).toBe('auto')
 })

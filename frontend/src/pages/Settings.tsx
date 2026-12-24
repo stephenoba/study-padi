@@ -3,18 +3,24 @@ import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 
 import {
   type AISettings,
-  chooseProvider,
+  chooseModel,
   deleteOpenAIKey,
   getAISettings,
+  type OllamaModel,
+  type OpenAIModel,
   type Provider,
   saveOpenAIKey,
 } from '../api'
 import { type Field, Form } from '../Form'
 import { Icon } from '../Icon'
+import { InfoTip } from '../InfoTip'
+import { MODELS } from '../models'
 import { PageHeading } from '../PageHeading'
 import { currentUserId } from '../session'
 
 const KEY = ['ai-settings']
+
+type ModelId = OpenAIModel | OllamaModel
 
 const KEY_FIELD: Field = {
   name: 'key',
@@ -35,8 +41,7 @@ export function Settings() {
       <PageHeading>Settings</PageHeading>
       {data ? (
         <>
-          {/* Starts over when a key comes or goes, so an old unsaved pick can't return. */}
-          <Writer key={String(data.has_openai_key)} settings={data} />
+          <Writer settings={data} />
           <OpenAIKey hasKey={data.has_openai_key} />
         </>
       ) : error ? (
@@ -68,26 +73,41 @@ async function apply(client: QueryClient, change: (userId: number) => Promise<AI
 }
 
 function Writer({ settings }: { settings: AISettings }) {
-  const { provider, has_openai_key: hasKey } = settings
-  /** What is picked but not saved yet. */
-  const [picked, setPicked] = useState<Provider>()
+  const hasKey = settings.has_openai_key
+  const saved = { openai: settings.openai_model, ollama: settings.ollama_model }
+  /** What is picked but not saved yet: who runs the model, and a model for each. */
+  const [picked, setPicked] = useState<{ provider?: Provider } & Partial<Record<Provider, ModelId>>>({})
   const client = useQueryClient()
   const save = useMutation({
-    mutationFn: (value: Provider) => apply(client, (userId) => chooseProvider(userId, value)),
+    mutationFn: (model: ModelId) => apply(client, (userId) => chooseModel(userId, model)),
   })
-  const choice = picked ?? provider
+  const [hadKey, setHadKey] = useState(hasKey)
+  if (hadKey !== hasKey) {
+    setHadKey(hasKey)
+    // GPT can't stay picked without a key, or return by itself with the next one.
+    if (!hasKey && picked.provider === 'openai') setPicked({ ...picked, provider: undefined })
+  }
+  const provider = picked.provider ?? settings.provider
+  const model = picked[provider] ?? saved[provider]
+  const isSaved =
+    save.isSuccess && save.variables === model && provider === settings.provider && model === saved[provider]
 
   function submit(event: FormEvent) {
     event.preventDefault()
     // One at a time, or an earlier choice could be saved last.
     if (save.isPending) return
     // Something else may be picked by the time this is saved.
-    const onSuccess = () => setPicked((now) => (now === choice ? undefined : now))
-    save.mutate(choice, { onSuccess })
+    const onSuccess = () =>
+      setPicked((now) => ({
+        ...now,
+        provider: now.provider === provider ? undefined : now.provider,
+        [provider]: now[provider] === model ? undefined : now[provider],
+      }))
+    save.mutate(model, { onSuccess })
   }
 
-  function pick(value: Provider) {
-    setPicked(value)
+  function pick(change: typeof picked) {
+    setPicked((now) => ({ ...now, ...change }))
     if (!save.isPending) save.reset() // "Saved" would no longer be true
   }
 
@@ -99,18 +119,48 @@ function Writer({ settings }: { settings: AISettings }) {
         <fieldset className="choices">
           <legend>What should write them?</legend>
           <Choice
-            value="ollama"
-            title="The built-in model"
-            choice={choice}
-            onPick={pick}
-          >
-            Free, and your notes stay with study_padi.
-          </Choice>
-          <Choice value="openai" title="GPT" choice={choice} onPick={pick} disabled={!hasKey}>
-            {hasKey
-              ? 'Parts of your notes are sent to OpenAI, which bills you for what you use.'
-              : 'Add your OpenAI API key below to choose this.'}
-          </Choice>
+            name="provider"
+            title="A local model"
+            note="Free, and your notes stay with study_padi."
+            checked={provider === 'ollama'}
+            onPick={() => pick({ provider: 'ollama' })}
+          />
+          <Choice
+            name="provider"
+            title="GPT"
+            note={
+              hasKey
+                ? 'Parts of your notes are sent to OpenAI, which bills you for what you use.'
+                : 'Add your OpenAI API key below to choose this.'
+            }
+            checked={provider === 'openai'}
+            onPick={() => pick({ provider: 'openai' })}
+            disabled={!hasKey}
+          />
+        </fieldset>
+        <fieldset className="choices">
+          <legend>{provider === 'openai' ? 'Which GPT model?' : 'Which local model?'}</legend>
+          {MODELS[provider].map((option) => (
+            <Choice
+              key={option.id}
+              name="model"
+              title={option.name}
+              note={option.summary}
+              checked={model === option.id}
+              onPick={() => pick({ [provider]: option.id })}
+            >
+              <InfoTip label={`About ${option.name}`}>
+                <dl>
+                  <dt>Needs</dt>
+                  <dd>{option.needs}</dd>
+                  <dt>Strengths</dt>
+                  <dd>{option.strengths}</dd>
+                  <dt>Weaknesses</dt>
+                  <dd>{option.weaknesses}</dd>
+                </dl>
+              </InfoTip>
+            </Choice>
+          ))}
         </fieldset>
         {save.error && (
           <p className="alert" role="alert">
@@ -120,38 +170,42 @@ function Writer({ settings }: { settings: AISettings }) {
         <button type="submit" className="primary" aria-disabled={save.isPending}>
           {save.isPending ? 'One moment…' : 'Save choice'}
         </button>
-        <p role="status">{save.isSuccess && choice === provider && 'Choice saved.'}</p>
+        <p role="status">{isSaved && 'Choice saved.'}</p>
       </form>
     </section>
   )
 }
 
 function Choice(props: {
-  value: Provider
+  name: string
   title: string
-  choice: Provider
-  onPick: (value: Provider) => void
+  note: string
+  checked: boolean
+  onPick: () => void
   disabled?: boolean
-  children: ReactNode
+  /** Shown beside the title. */
+  children?: ReactNode
 }) {
   const id = useId()
   return (
-    <label className="choice">
+    <div className="choice">
       <input
         type="radio"
-        name="provider"
-        value={props.value}
-        checked={props.choice === props.value}
-        onChange={() => props.onPick(props.value)}
+        id={id}
+        name={props.name}
+        checked={props.checked}
+        onChange={props.onPick}
         disabled={props.disabled}
-        aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-note`}
       />
-      <strong id={`${id}-title`}>{props.title}</strong>
-      <span id={`${id}-note`} className="note">
+      <div className="title">
+        <label htmlFor={id}>{props.title}</label>
         {props.children}
+      </div>
+      <span id={`${id}-note`} className="note">
+        {props.note}
       </span>
-    </label>
+    </div>
   )
 }
 
@@ -210,7 +264,7 @@ function OpenAIKey({ hasKey }: { hasKey: boolean }) {
           className="secondary remove"
           aria-disabled={remove.isPending}
           onClick={() => {
-            const question = 'Remove your OpenAI API key? Lessons will use the built-in model.'
+            const question = 'Remove your OpenAI API key? Lessons will use a local model.'
             if (remove.isPending || !window.confirm(question)) return
             setMessage('')
             remove.mutate(undefined, { onSuccess: () => done('Key removed.') })

@@ -7,6 +7,7 @@ const SHAPES = {
   close: 'M6 6l12 12M18 6L6 18',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   newTab: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  info: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8v.01',
   signOut: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H10',
   ready: 'M20 12a8 8 0 1 1-4-6.93M9 11l3 3 8-8',
   reading: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',

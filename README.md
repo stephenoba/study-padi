@@ -73,15 +73,78 @@ Notes can't be searched until they've been embedded again. If some fail, such as
 
 ## Settings page
 
-**Settings** in the menu is where each student chooses what will write their lessons: the built-in model, which runs in Ollama, or GPT with their own OpenAI API key. Lessons themselves come next, so for now the choice is only saved.
+**Settings** in the menu is where each student chooses what will write their lessons: a local model, which runs in Ollama, or GPT with their own OpenAI API key. Lessons themselves come next, so for now the choice is only saved, and no lesson model is downloaded.
+
+| | Model | Needs | About |
+|---|---|---|---|
+| Local | `gemma4:e4b` (default) | About 16 GB of memory, 6.6 GB of disk | Free and private. Slow without a graphics chip |
+| Local | `gemma4:e2b` | About 8 GB of memory, 4.6 GB of disk | Lighter and faster, but the least capable |
+| GPT | `gpt-6-luna` (default for GPT) | OpenAI credit, from $5 | About 1 US cent a lesson. Guesses more often |
+| GPT | `gpt-6.1-terra` | OpenAI credit, from $5 | About 8 US cents a lesson. More careful |
+
+The "i" next to each model says more. Costs are estimates until lessons exist, and memory figures are suggestions. To offer another model, add it to `backend/ai/models.py`, with a migration, and to `frontend/src/api.ts` and `frontend/src/models.ts`.
 
 - A key is checked with OpenAI before it's saved, by asking for the list of models. That needs an internet connection and is free.
 - Keys are stored encrypted, and the app never shows them again. Remove one there at any time.
-- GPT will send parts of your notes to OpenAI. The built-in model won't.
+- GPT will send parts of your notes to OpenAI. A local model won't.
 
 For local use there is nothing to set up. Anywhere else, set `ENCRYPTION_KEYS`, as described in `backend/.env.example`, and keep a copy somewhere safe: without it, saved API keys can't be read. The key used locally is public, so never use it for real students.
 
 **Replace an encryption key** by putting the new one in front, `ENCRYPTION_KEYS=new,old`, and restarting the API and the worker. Then run `python manage.py reencrypt` where the API runs, with the same settings, and remove the old key once it says so. The compose file always uses the local key, so there is nothing to replace there.
+
+## Models on a USB stick
+
+Short on disk space? Ollama can keep its models on a USB stick and run them from there. The model still loads into memory, so a stick saves disk space, not memory. Use a USB 3 stick or an external SSD, because a slow one makes the first answer after each load slow too.
+
+**Format the stick first**, as exFAT, or as APFS if only Macs will use it. FAT32 can't hold files over 4 GB. Formatting erases the stick.
+
+Run Ollama directly on your computer, not in Docker. That also saves the 4 GB Ollama image, and on a Mac it's much faster.
+
+1. [Install Ollama](https://ollama.com/download), and quit it if it started by itself. On Linux, that takes `sudo systemctl stop ollama`.
+2. Start it with a folder on the stick, and leave that terminal open.
+
+On a Mac, for a stick called `STICK`:
+
+```bash
+OLLAMA_MODELS=/Volumes/STICK/ollama/models ollama serve
+```
+
+On Windows, in PowerShell, for a stick that is drive `E:`:
+
+```powershell
+$env:OLLAMA_MODELS = "E:\ollama\models"
+ollama serve
+```
+
+On Linux, use the Mac command with the folder where the stick is mounted, and add `OLLAMA_HOST=0.0.0.0` in front, as described under "Already have Ollama?".
+
+3. In another terminal, download the models to it. The first makes notes searchable, and the second is for lessons, once they're ready:
+
+```bash
+ollama pull nomic-embed-text
+ollama pull gemma4:e4b
+```
+
+4. Connect the app to it, as described under "Already have Ollama?".
+
+- **Start Ollama this way each time.** Opened normally, it looks in its usual folder, and the models seem to be gone.
+- **Quit Ollama before unplugging the stick.** While it's out, notes can't be read or searched, and lessons won't work.
+
+**Used the Ollama in Docker before?** Once the app works with the stick, free the space it took. This deletes only the downloaded models and Ollama itself, not your notes. The volume's name starts with your folder's name, so check it with `docker volume ls` first:
+
+```bash
+docker compose rm --stop --force ollama
+docker volume rm study-padi_ollama-models
+docker image rm ollama/ollama:0.40.21
+```
+
+**With Ollama in Docker,** set the folder in the `.env` file next to `docker-compose.yml`, remove any `OLLAMA_URL` line there, then run `docker compose up`:
+
+```bash
+echo "OLLAMA_MODELS_DIR=/Volumes/STICK/ollama" >> .env
+```
+
+On a Mac this needs an APFS stick: Ollama in Docker stops with "operation not permitted" on exFAT. If the stick is missing, the `ollama` service refuses to start. Quit Docker before ejecting the stick, because it keeps files on it open.
 
 ## Work on the backend
 
@@ -128,7 +191,7 @@ They use real browsers against the app started with `docker compose up`.
 ```bash
 cd e2e
 pnpm install
-pnpm exec playwright install chromium webkit
+pnpm exec playwright install chromium webkit firefox
 pnpm exec playwright test
 ```
 

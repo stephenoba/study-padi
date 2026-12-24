@@ -19,12 +19,14 @@ class OpenAIKeyIn(Schema):
     key: Annotated[SecretStr, AfterValidator(_openai_key)]
 
 
-class ProviderIn(Schema):
-    provider: AISettings.Provider
+class ModelIn(Schema):
+    model: AISettings.OpenAIModel | AISettings.OllamaModel
 
 
 class AISettingsOut(Schema):
     """Says whether there is a key, and never anything about it."""
 
     provider: AISettings.Provider
+    openai_model: AISettings.OpenAIModel
+    ollama_model: AISettings.OllamaModel
     has_openai_key: bool

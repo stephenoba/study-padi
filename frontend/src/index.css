@@ -953,6 +953,7 @@ button.link {
 }
 
 .choice {
+  position: relative;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0.25rem 0.75rem;
@@ -960,7 +961,6 @@ button.link {
   padding: 1rem 1.25rem;
   border: 1.5px solid var(--line);
   border-radius: 1rem;
-  font-weight: 400;
 }
 
 .choice:has(:checked) {
@@ -968,27 +968,121 @@ button.link {
   background: var(--panel);
 }
 
-.choice:has(:focus-visible) {
+.choice:has(input:focus-visible) {
   outline: 3px solid var(--pen);
   outline-offset: 2px;
 }
 
-.choice:not(:has(:disabled)) {
-  cursor: pointer;
+.choice:has(:disabled) {
+  --choice-cursor: auto;
 }
 
 .choice input {
   width: 1.25rem;
   height: 1.25rem;
+  position: relative;
+  z-index: 1; /* over the label, which covers the whole choice */
   margin: 0;
-  cursor: inherit;
   outline: none; /* drawn around the whole choice */
 }
 
-.choice strong {
+.choice .title {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.choice label {
   font-weight: 600;
+}
+
+/* A click anywhere on the choice picks it. */
+.choice label::after {
+  position: absolute;
+  border-radius: 1rem;
+  content: '';
+  cursor: var(--choice-cursor, pointer);
+  inset: 0;
 }
 
 .choice .note {
   grid-column: 2;
+}
+
+.info {
+  --interest-delay-start: 0.15s;
+  --interest-delay-end: 0.25s; /* time to move onto what it opened */
+
+  position: relative; /* over the choice, which takes every other click */
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block: -0.6rem; /* easy to tap without making the choice taller */
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--pen);
+  interest-delay-start: var(--interest-delay-start);
+  interest-delay-end: var(--interest-delay-end);
+}
+
+.info:is(:hover, [aria-expanded='true']) {
+  background: var(--panel);
+}
+
+.choice:has(:checked) .info:is(:hover, [aria-expanded='true']) {
+  background: var(--bg);
+}
+
+.tip {
+  width: max-content;
+  max-width: min(24rem, 100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem 1.25rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 20%);
+}
+
+/* Above or below the "i", whichever has more room, and never taller than that. */
+@supports (position-area: block-end) {
+  .tip {
+    position-area: block-end;
+    position-try: most-height flip-block;
+    inset: auto;
+    max-height: calc(100% - 0.5rem);
+    margin: 0.25rem 1rem;
+  }
+}
+
+/* Older browsers can't place it there, so it goes to the bottom of the window. Those without
+   popovers at all show it in the page, where it needs no placing. */
+@supports selector(:popover-open) and (not (position-area: block-end)) {
+  .tip {
+    inset: auto 0 1rem;
+    margin: 0 auto;
+  }
+}
+
+.tip dl {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+}
+
+.tip dt {
+  font-weight: 600;
+}
+
+.tip dd {
+  margin: 0;
+}
+
+.tip dd:not(:last-child) {
+  margin-bottom: 0.6rem;
 }

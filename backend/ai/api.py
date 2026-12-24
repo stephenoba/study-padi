@@ -9,7 +9,7 @@ from accounts.security import UserRateLimit, current_user
 from ai.encryption import encrypt
 from ai.models import AISettings
 from ai.openai import KeyRefused, OpenAIUnavailable, check_key
-from ai.schemas import AISettingsOut, OpenAIKeyIn, ProviderIn
+from ai.schemas import AISettingsOut, ModelIn, OpenAIKeyIn
 
 router = Router(tags=["ai settings"])
 
@@ -26,15 +26,20 @@ def get_settings(request: HttpRequest) -> AISettings:
     return AISettings.objects.filter(owner=user).first() or AISettings(owner=user)
 
 
-@router.put("/provider", response={200: AISettingsOut, 409: MessageOut})
-def choose_provider(request: HttpRequest, data: ProviderIn) -> AISettings:
-    """Choose what writes the lessons. OpenAI needs a saved key."""
+@router.put("/model", response={200: AISettingsOut, 409: MessageOut})
+def choose_model(request: HttpRequest, data: ModelIn) -> AISettings:
+    """Choose what writes the lessons, which also says who runs it. OpenAI needs a saved key."""
     with transaction.atomic():
         chosen = _locked(current_user(request))
-        if data.provider == AISettings.Provider.OPENAI and not chosen.has_openai_key:
-            raise HttpError(409, "Add your OpenAI API key first.")
-        chosen.provider = data.provider
-        chosen.save(update_fields=["provider"])
+        if isinstance(data.model, AISettings.OpenAIModel):
+            if not chosen.has_openai_key:
+                raise HttpError(409, "Add your OpenAI API key first.")
+            chosen.provider = AISettings.Provider.OPENAI
+            chosen.openai_model = data.model
+        else:
+            chosen.provider = AISettings.Provider.OLLAMA
+            chosen.ollama_model = data.model
+        chosen.save(update_fields=["provider", "openai_model", "ollama_model"])
     return chosen
 
 

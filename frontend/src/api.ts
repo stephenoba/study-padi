@@ -34,10 +34,15 @@ export interface Passage {
 }
 
 export type Provider = 'ollama' | 'openai'
+export type OpenAIModel = 'gpt-6-luna' | 'gpt-6.1-terra'
+export type OllamaModel = 'gemma4:e4b' | 'gemma4:e2b'
 
 export interface AISettings {
   /** What writes the lessons. */
   provider: Provider
+  /** The model picked for each provider, whichever one is in use. */
+  openai_model: OpenAIModel
+  ollama_model: OllamaModel
   /** The key itself never comes back from the server. */
   has_openai_key: boolean
 }
@@ -213,8 +218,8 @@ export const searchNotes = async (courseId: number, question: string) =>
 export const getAISettings = async (userId: number) =>
   (await send('/ai-settings', { headers: drawnFor(userId) })) as AISettings
 
-export const chooseProvider = async (userId: number, provider: Provider) =>
-  (await change('PUT', '/ai-settings/provider', { provider }, drawnFor(userId))) as AISettings
+export const chooseModel = async (userId: number, model: OpenAIModel | OllamaModel) =>
+  (await change('PUT', '/ai-settings/model', { model }, drawnFor(userId))) as AISettings
 
 export async function saveOpenAIKey(userId: number, key: string) {
   try {

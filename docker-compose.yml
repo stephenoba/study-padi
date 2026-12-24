@@ -74,7 +74,8 @@ services:
     ports:
       - "127.0.0.1:${OLLAMA_PORT:-11435}:11434" # not 11434, which your own Ollama may be using
     volumes:
-      - ollama-models:/root/.ollama
+      # A folder instead, such as one on a USB stick: see "Models on a USB stick" in README.md.
+      - ${OLLAMA_MODELS_DIR:-ollama-models}:/root/.ollama
     healthcheck:
       test: ["CMD-SHELL", "ollama show \"$$EMBEDDING_MODEL\""]
       interval: 10s
