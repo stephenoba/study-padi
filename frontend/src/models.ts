@@ -8,6 +8,8 @@ export interface ModelInfo {
   needs: string
   strengths: string
   weaknesses: string
+  /** To download, for a local model. */
+  size?: string
 }
 
 /**
@@ -19,8 +21,8 @@ export interface ModelInfo {
  * - The $5, because neither GPT model has a free tier: .../api/docs/guides/rate-limits
  * - Download sizes: ollama.com/library/gemma4. Memory is our suggestion.
  *
- * The cost of a lesson is an estimate: six parts, each with 4,000 tokens in and 2,000 out.
- * Measure it, and how well each model writes, once lessons exist.
+ * The cost of a lesson is an estimate: six requests, each with 4,000 tokens in and 2,000 out.
+ * backend/evals/test_lessons.py measures it, and how well each model writes.
  */
 export const MODELS: Record<Provider, ModelInfo[]> = {
   openai: [
@@ -46,6 +48,7 @@ export const MODELS: Record<Provider, ModelInfo[]> = {
   ollama: [
     {
       id: 'gemma4:e4b',
+      size: '6.6 GB',
       name: 'Gemma 4 E4B',
       summary: 'The stronger one. We suggest 16 GB of memory.',
       needs: 'About 16 GB of memory, and 6.6 GB of disk space, or a USB stick.',
@@ -55,6 +58,7 @@ export const MODELS: Record<Provider, ModelInfo[]> = {
     },
     {
       id: 'gemma4:e2b',
+      size: '4.6 GB',
       name: 'Gemma 4 E2B',
       summary: 'The smaller one. We suggest at least 8 GB of memory.',
       needs: 'About 8 GB of memory with little else open, and 4.6 GB of disk space, or a USB stick.',
@@ -63,3 +67,7 @@ export const MODELS: Record<Provider, ModelInfo[]> = {
     },
   ],
 }
+
+/** What a model is called, even if it's no longer offered. */
+export const modelName = (id: string) =>
+  [...MODELS.openai, ...MODELS.ollama].find((model) => model.id === id)?.name ?? id

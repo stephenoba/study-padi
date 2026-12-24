@@ -3,8 +3,10 @@ import { type ChangeEvent, type DragEvent, type FormEvent, useId, useRef, useSta
 import { Link, useParams } from 'react-router'
 
 import { ApiError, type Note } from '../api'
+import { CourseLessons } from '../CourseLessons'
 import { countFiles, removeNote, useCourse, useNotes, useSearch } from '../notes'
 import { PageHeading } from '../PageHeading'
+import { Problem } from '../Problem'
 import { useUploads } from '../uploads'
 
 export function Course() {
@@ -14,7 +16,7 @@ export function Course() {
 }
 
 function CoursePage({ id }: { id: string }) {
-  const { data: course, error, refetch } = useCourse(id)
+  const { data: course, error, errorUpdateCount, refetch } = useCourse(id)
 
   if (error instanceof ApiError && error.status === 404) return <NoCourse />
   return (
@@ -25,7 +27,7 @@ function CoursePage({ id }: { id: string }) {
           <p className="subtitle">{course.name}</p>
           <Notes courseId={course.id} />
         </>
-      ) : error ? (
+      ) : errorUpdateCount > 0 ? (
         <Problem error={error} retry={() => void refetch()} />
       ) : (
         <p role="status">Loading…</p>
@@ -36,26 +38,13 @@ function CoursePage({ id }: { id: string }) {
 }
 
 /** Unlike an unknown address, this keeps the menu, so the student can go straight on. */
-function NoCourse() {
+export function NoCourse() {
   return (
     <>
       <PageHeading>Page not found</PageHeading>
       <p>The address may be mistyped, or the course is gone.</p>
       <Link to="/">Go to your courses</Link>
     </>
-  )
-}
-
-function Problem({ error, retry }: { error: Error; retry: () => void }) {
-  return (
-    <div className="problem">
-      <p className="alert" role="alert">
-        {error.message}
-      </p>
-      <button type="button" className="primary" onClick={retry}>
-        Try again
-      </button>
-    </div>
   )
 }
 
@@ -77,6 +66,7 @@ function Notes({ courseId }: { courseId: number }) {
 
   return (
     <>
+      <CourseLessons courseId={courseId} canStart={ready > 0} />
       {ready > 0 && <Search courseId={courseId} />}
       <section className="section">
         <h2 ref={heading} tabIndex={-1}>
@@ -135,7 +125,7 @@ function Notes({ courseId }: { courseId: number }) {
 }
 
 function summary(notes: Note[], ready: number): string {
-  if (notes.length === 0) return 'Nothing here yet. Add notes to search them.'
+  if (notes.length === 0) return 'Nothing here yet. Add notes to search them and get lessons from them.'
   const reading = notes.filter((note) => note.status === 'processing').length
   const failed = notes.length - ready - reading
   return [

@@ -46,9 +46,26 @@ class AISettings(models.Model):
         return f"AI settings {self.pk}"
 
     @property
+    def model(self) -> str:
+        """The model in use."""
+        is_openai = self.provider == self.Provider.OPENAI
+        return self.openai_model if is_openai else self.ollama_model
+
+    @property
     def has_openai_key(self) -> bool:
         return self.encrypted_openai_key != ""
 
     def openai_key(self) -> str:
         """The key itself. Only for calling OpenAI: never return, log or store it."""
         return decrypt(self.encrypted_openai_key)
+
+
+class ModelDownload(models.Model):
+    """A local model on its way. Everyone shares the models, so it belongs to no one."""
+
+    model = models.CharField(max_length=50, unique=True)
+    progress = models.PositiveSmallIntegerField(default=0)  # percent
+    error = models.CharField(max_length=300, blank=True)  # it stopped, and won't go on by itself
+
+    def __str__(self) -> str:
+        return f"{self.model} ({self.progress}%)"

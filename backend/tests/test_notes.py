@@ -479,7 +479,8 @@ def test_other_failures_are_reported_at_once(
 
 def test_recovery_runs_on_a_schedule() -> None:
     scheduled = {task.task.name for task in app.periodic_registry.periodic_tasks.values()}
-    assert scheduled == {"notes.rescue", "notes.fail_abandoned"}
+    abandoned = {"notes.fail_abandoned", "lessons.fail_abandoned", "ai.fail_abandoned"}
+    assert scheduled == {"notes.rescue", *abandoned}
 
 
 @pytest.mark.django_db(transaction=True)

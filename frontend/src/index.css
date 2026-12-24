@@ -823,6 +823,7 @@ button.link {
 }
 
 .section h2 {
+  overflow-wrap: anywhere;
   font-size: 1.35rem;
   line-height: 1.2;
 }
@@ -1085,4 +1086,78 @@ button.link {
 
 .tip dd:not(:last-child) {
   margin-bottom: 0.6rem;
+}
+
+.local-model,
+.lesson-status {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+/* Not hidden while empty, or screen readers would miss what it says next. */
+.local-model p:empty,
+.lesson-status p:empty {
+  margin-bottom: -0.75rem;
+}
+
+.local-model p:focus,
+.lesson-status p:focus {
+  outline: none;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.progress progress {
+  flex: 1;
+  max-width: 24rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* A lesson */
+
+.lesson-status,
+.part {
+  max-width: 42rem;
+}
+
+.part .written {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.part .cite {
+  color: var(--soft);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+/* Marked like the notes on the sign-in page. */
+.part .kind {
+  padding: 0.05em 0.4em;
+  border-radius: 0.2em;
+  background: var(--field);
+  color: #1b2140;
+}
+
+.part summary {
+  padding-block: 0.6rem;
+  color: var(--pen);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.part .passages {
+  padding-top: 0.5rem;
 }

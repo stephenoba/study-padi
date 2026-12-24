@@ -1,12 +1,10 @@
 import logging
 
 from django.db import InterfaceError, OperationalError
-from django.db.models import CharField, Exists, OuterRef, Value
-from django.db.models.functions import Cast, Concat
 from procrastinate import JobContext, RetryStrategy
 from procrastinate.contrib.django import app
-from procrastinate.contrib.django.models import ProcrastinateJob
 
+from config.jobs import without_job
 from notes.embeddings import EmbeddingRejected, EmbeddingUnavailable
 from notes.models import Note
 from notes.processing import fail_note, process_note
@@ -67,8 +65,6 @@ def fail_abandoned(timestamp: int) -> None:
     A note is saved together with its job, and updated before the job ends, so a note that is
     processing without a job can't be a matter of timing.
     """
-    lock = Concat(Value(LOCK), Cast(OuterRef("pk"), CharField()))
-    job = ProcrastinateJob.objects.filter(lock=lock, status__in=["todo", "doing"])
-    for pk in Note.objects.filter(~Exists(job), status=Note.Status.PROCESSING).values_list("pk"):
-        logger.warning("Note %s had no job left", pk[0])
-        fail_note(pk[0], "Something went wrong. Delete this file and upload it again.")
+    for note in without_job(Note.objects.filter(status=Note.Status.PROCESSING), LOCK):
+        logger.warning("Note %s had no job left", note.pk)
+        fail_note(note.pk, "Something went wrong. Delete this file and upload it again.")

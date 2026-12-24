@@ -42,7 +42,7 @@ test('the menu leads to the settings, where GPT waits for a key', async () => {
   expect(await gpt()).toBeDisabled()
   expect(await gpt()).toHaveAccessibleDescription(/Add your OpenAI API key/)
   expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument()
-  expect(screen.getByText(/Lessons aren't ready yet/)).toBeInTheDocument()
+  expect(screen.getByText(/New lessons use your choice/)).toBeInTheDocument()
   const link = screen.getByRole('link', { name: 'Manage your keys at OpenAI (opens a new tab)' })
   expect(link).toHaveAttribute('target', '_blank')
 })
@@ -71,7 +71,10 @@ test('add a key, then choose GPT', async () => {
   await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
   await screen.findByText('Choice saved.')
   expect(await gpt()).toBeChecked()
-  expect(calls.at(-1)).toMatchObject({ body: { model: 'gpt-6-luna' }, user: '1' })
+  expect(calls.findLast((call) => call.key.endsWith('/model'))).toMatchObject({
+    body: { model: 'gpt-6-luna' },
+    user: '1',
+  })
   await app.user.click(await local())
   expect(screen.queryByText('Choice saved.')).not.toBeInTheDocument()
 })
@@ -329,7 +332,10 @@ test('a model is saved, and the one picked for the other provider is kept', asyn
   await app.user.click(model('Gemma 4 E2B'))
   await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
   await screen.findByText('Choice saved.')
-  expect(calls.at(-1)).toMatchObject({ body: { model: 'gemma4:e2b' }, user: '1' })
+  expect(calls.findLast((call) => call.key.endsWith('/model'))).toMatchObject({
+    body: { model: 'gemma4:e2b' },
+    user: '1',
+  })
   expect(model('Gemma 4 E2B')).toBeChecked()
   await app.user.click(await gpt())
   expect(model('GPT-6.1 Terra')).toBeChecked()
