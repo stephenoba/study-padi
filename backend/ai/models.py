@@ -14,10 +14,24 @@ class AISettings(models.Model):
         OLLAMA = "ollama"
         OPENAI = "openai"
 
+    # The name OpenAI and Ollama know each model by. frontend/src/models.ts describes them.
+    class OpenAIModel(models.TextChoices):
+        LUNA = "gpt-6-luna"
+        TERRA = "gpt-6.1-terra"
+
+    class OllamaModel(models.TextChoices):
+        GEMMA_E4B = "gemma4:e4b"
+        GEMMA_E2B = "gemma4:e2b"
+
     owner = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_settings"
     )
     provider = models.CharField(max_length=10, choices=Provider, default=Provider.OLLAMA)
+    # One for each provider, so going back to one brings back the model picked there.
+    openai_model = models.CharField(max_length=50, choices=OpenAIModel, default=OpenAIModel.LUNA)
+    ollama_model = models.CharField(
+        max_length=50, choices=OllamaModel, default=OllamaModel.GEMMA_E4B
+    )
     encrypted_openai_key = models.TextField(blank=True)
 
     class Meta:

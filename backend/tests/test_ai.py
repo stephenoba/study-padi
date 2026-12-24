@@ -21,7 +21,14 @@ from tests.conftest import PASSWORD, ApiClient
 
 SETTINGS = "/api/ai-settings"
 KEY = "sk-proj-abcDEF_123-4567890"
-NOTHING = {"provider": "ollama", "has_openai_key": False}
+NOTHING = {
+    "provider": "ollama",
+    "openai_model": "gpt-6-luna",
+    "ollama_model": "gemma4:e4b",
+    "has_openai_key": False,
+}
+WITH_KEY = {**NOTHING, "has_openai_key": True}
+WITH_GPT = {**WITH_KEY, "provider": "openai"}
 
 
 def sign_in(email: str) -> ApiClient:
@@ -69,8 +76,8 @@ def save_key(client: ApiClient, key: Any = KEY, **headers: str) -> Any:
     return change(client, "PUT", "openai-key", {"key": key}, **headers)
 
 
-def choose(client: ApiClient, provider: str) -> Any:
-    return change(client, "PUT", "provider", {"provider": provider})
+def choose(client: ApiClient, model: str) -> Any:
+    return change(client, "PUT", "model", {"model": model})
 
 
 def test_it_starts_with_the_local_model_and_no_key(ada: ApiClient) -> None:
@@ -83,7 +90,7 @@ def test_a_key_is_checked_stored_encrypted_and_never_returned(
 ) -> None:
     response = save_key(ada, f"  {KEY}\n")
     assert response.status_code == 200
-    assert response.json() == {"provider": "ollama", "has_openai_key": True}
+    assert response.json() == WITH_KEY
     [request] = openai[1:]
     assert str(request.url) == "https://api.openai.com/v1/models"
     assert request.headers["Authorization"] == f"Bearer {KEY}"
@@ -169,20 +176,39 @@ def test_errors_do_not_carry_the_request_which_holds_the_key(openai: list[Any]) 
 
 
 def test_openai_can_be_chosen_only_with_a_key(ada: ApiClient) -> None:
-    response = choose(ada, "openai")
+    response = choose(ada, "gpt-6-luna")
     assert response.status_code == 409
     assert response.json() == {"detail": "Add your OpenAI API key first."}
     save_key(ada)
-    assert choose(ada, "openai").json() == {"provider": "openai", "has_openai_key": True}
+    assert choose(ada, "gpt-6-luna").json() == WITH_GPT
     save_key(ada, "sk-another-key-1234567890")  # replacing it keeps the choice
     assert ada.get(SETTINGS).json()["provider"] == "openai"
-    assert choose(ada, "ollama").json() == {"provider": "ollama", "has_openai_key": True}
-    assert choose(ada, "other").status_code == 422
+    assert choose(ada, "gemma4:e4b").json() == WITH_KEY
+
+
+@pytest.mark.parametrize(
+    "model", ["", "openai", "gpt-6", "gemma4", "gemma4:e4b ", None, ["gemma4:e4b"]]
+)
+def test_only_known_models_can_be_chosen(ada: ApiClient, model: Any) -> None:
+    assert change(ada, "PUT", "model", {"model": model}).status_code == 422
+    assert not AISettings.objects.exists()
+
+
+def test_each_provider_remembers_its_model(ada: ApiClient) -> None:
+    save_key(ada)
+    assert choose(ada, "gemma4:e2b").json() == {**WITH_KEY, "ollama_model": "gemma4:e2b"}
+    both = {**WITH_KEY, "openai_model": "gpt-6.1-terra", "ollama_model": "gemma4:e2b"}
+    assert choose(ada, "gpt-6.1-terra").json() == {**both, "provider": "openai"}
+    assert ada.get(SETTINGS).json() == {**both, "provider": "openai"}
+    without_key = {**both, "has_openai_key": False}
+    assert change(ada, "DELETE", "openai-key").json() == without_key
+    assert choose(ada, "gpt-6-luna").status_code == 409
+    assert ada.get(SETTINGS).json() == without_key  # a refused choice changes nothing
 
 
 def test_deleting_the_key_goes_back_to_the_local_model(ada: ApiClient) -> None:
     save_key(ada)
-    choose(ada, "openai")
+    choose(ada, "gpt-6-luna")
     assert change(ada, "DELETE", "openai-key").json() == NOTHING
     assert AISettings.objects.get().encrypted_openai_key == ""
     assert change(ada, "DELETE", "openai-key").json() == NOTHING  # twice is fine
@@ -220,7 +246,7 @@ def run_during_a_change(run: Callable[[], Any], **changes: str) -> Any:
 @pytest.mark.django_db(transaction=True)
 def test_choosing_openai_while_the_key_is_deleted_is_refused(ada: ApiClient) -> None:
     save_key(ada)
-    response = run_during_a_change(lambda: choose(ada, "openai"), encrypted_openai_key="")
+    response = run_during_a_change(lambda: choose(ada, "gpt-6-luna"), encrypted_openai_key="")
     assert response.status_code == 409
     assert ada.get(SETTINGS).json() == NOTHING
 
@@ -238,11 +264,11 @@ def test_reencrypting_does_not_bring_back_a_replaced_key(ada: ApiClient) -> None
 def test_students_have_their_own_settings(ada: ApiClient) -> None:
     bob = sign_in("bob@example.com")
     save_key(ada)
-    choose(ada, "openai")
+    choose(ada, "gpt-6-luna")
     assert bob.get(SETTINGS).json() == NOTHING
-    assert choose(bob, "openai").status_code == 409
+    assert choose(bob, "gpt-6-luna").status_code == 409
     change(bob, "DELETE", "openai-key")
-    assert ada.get(SETTINGS).json() == {"provider": "openai", "has_openai_key": True}
+    assert ada.get(SETTINGS).json() == WITH_GPT
 
 
 def test_a_page_drawn_for_someone_else_can_do_nothing(ada: ApiClient, openai: list[Any]) -> None:
@@ -258,7 +284,7 @@ def test_a_page_drawn_for_someone_else_can_do_nothing(ada: ApiClient, openai: li
 
 
 @pytest.mark.parametrize(
-    ("method", "path"), [("PUT", "openai-key"), ("PUT", "provider"), ("DELETE", "openai-key")]
+    ("method", "path"), [("PUT", "openai-key"), ("PUT", "model"), ("DELETE", "openai-key")]
 )
 def test_changes_need_sign_in_and_a_csrf_token(ada: ApiClient, method: str, path: str) -> None:
     assert ada.generic(method, f"{SETTINGS}/{path}", "{}").status_code == 403

@@ -46,9 +46,11 @@ What follows from that:
 - **Uploads are parsed in a separate, limited process** (`notes/extract.py`), which must not import Django or see the app's environment. The kind of a file comes from its content, never its name.
 - **Uploaded files go through Django's storage system**, on a local volume for now. Nothing serves them directly.
 - **Lessons will use Ollama locally or GPT** with the student's own API key, stored encrypted and never returned or logged. The choice and the key live in `backend/ai/`. Only `ai/openai.py` talks to OpenAI, and its errors never carry the request, which holds the key.
+- **Students pick the model too:** GPT-6 Luna or GPT-6.1 Terra, Gemma 4 E4B or E2B. `backend/ai/models.py` lists them and `frontend/src/models.ts` describes them. Update prices and limits there when they change. The first of each is the default until evals of real lessons say otherwise.
+- **Explanations behind an "i" use `InfoTip`**, which works with hover, keyboard and touch.
 - **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
-**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning. A settings page where students save their own OpenAI API key and choose between Ollama and GPT, which nothing uses yet.
+**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning. A settings page where students save their own OpenAI API key and choose a local or GPT model, which nothing uses yet.
 
 **Planned next,** in this order. Nothing here is built yet.
 
@@ -57,7 +59,7 @@ What follows from that:
 
 The model uses the internet for extra material only when the student asks for it. Models must stay easy to swap and results easy to evaluate.
 
-**Not decided, ask before choosing:** which GPT and local models write the lessons, hosting, file storage in production.
+**Not decided, ask before choosing:** hosting, file storage in production.
 
 ### Commands
 
@@ -86,7 +88,7 @@ pnpm build
 
 # end-to-end, from e2e/, with everything running through docker compose
 pnpm install
-pnpm exec playwright install chromium webkit
+pnpm exec playwright install chromium webkit firefox
 pnpm exec tsc
 pnpm exec playwright test
 ```
