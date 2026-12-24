@@ -33,3 +33,6 @@ test-results/
 # os and logs
 .DS_Store
 *.log
+
+# lessons saved by the evals
+/backend/evals/reports/

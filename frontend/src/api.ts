@@ -47,6 +47,43 @@ export interface AISettings {
   has_openai_key: boolean
 }
 
+/** A model that runs in Ollama, and whether it's there yet. */
+export interface LocalModel {
+  model: OllamaModel
+  status: 'ready' | 'missing' | 'downloading' | 'failed'
+  /** Percent downloaded. */
+  progress: number
+  error: string
+}
+
+export interface LessonSummary {
+  id: number
+  topic: string
+  status: 'writing' | 'ready' | 'not_covered' | 'failed'
+}
+
+export interface Lesson extends LessonSummary {
+  /** Why it failed, or empty. */
+  error: string
+  /** The model that writes what's missing. */
+  model: string
+  /** None until the lesson is planned. */
+  parts: LessonPart[]
+}
+
+export interface LessonPart {
+  kind: 'explanation' | 'example'
+  heading: string
+  /** The model that wrote it, or empty. */
+  model: string
+  written: boolean
+  /** None until it's written. `sources` are numbers from the list below. */
+  paragraphs: { text: string; sources: number[] }[]
+  sources: { number: number; note_name: string; location: string; text: string }[]
+  /** Some of the files it came from were deleted since. */
+  deleted_sources: boolean
+}
+
 export interface Credentials {
   email: string
   password: string
@@ -236,3 +273,29 @@ export async function saveOpenAIKey(userId: number, key: string) {
 
 export const deleteOpenAIKey = async (userId: number) =>
   (await change('DELETE', '/ai-settings/openai-key', {}, drawnFor(userId))) as AISettings
+
+export const getLocalModels = async () => (await send('/ai-settings/local-models')) as LocalModel[]
+
+export const downloadModel = (model: OllamaModel) =>
+  change('POST', '/ai-settings/local-models/download', { model })
+
+export const getLessons = async (courseId: number) =>
+  (await send(`/courses/${courseId}/lessons`)) as LessonSummary[]
+
+export const getLesson = async (courseId: number, lessonId: number) =>
+  (await send(`/courses/${courseId}/lessons/${lessonId}`)) as Lesson
+
+export const createLesson = async (userId: number, courseId: number, topic: string) =>
+  (await change('POST', `/courses/${courseId}/lessons`, { topic }, drawnFor(userId))) as LessonSummary
+
+export const retryLesson = (userId: number, courseId: number, lessonId: number) =>
+  change('POST', `/courses/${courseId}/lessons/${lessonId}/retry`, {}, drawnFor(userId))
+
+export async function deleteLesson(userId: number, courseId: number, lessonId: number) {
+  try {
+    await change('DELETE', `/courses/${courseId}/lessons/${lessonId}`, {}, drawnFor(userId))
+  } catch (error) {
+    // Already deleted, perhaps in another tab.
+    if (!(error instanceof ApiError && error.status === 404)) throw error
+  }
+}

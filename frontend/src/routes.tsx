@@ -5,6 +5,7 @@ import { RequireUser, RequireVisitor } from './guards'
 import { Course } from './pages/Course'
 import { Dashboard } from './pages/Dashboard'
 import { ForgotPassword } from './pages/ForgotPassword'
+import { Lesson } from './pages/Lesson'
 import { NewCourse } from './pages/NewCourse'
 import { Crashed, NotFound } from './pages/Problem'
 import { ResetPassword } from './pages/ResetPassword'
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
               { path: '/', element: <Dashboard /> },
               { path: '/courses/new', element: <NewCourse /> },
               { path: '/courses/:id', element: <Course /> },
+              { path: '/courses/:id/lessons/:lessonId', element: <Lesson /> },
               { path: '/settings', element: <Settings /> },
             ],
           },

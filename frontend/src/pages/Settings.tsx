@@ -1,24 +1,23 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 
 import {
   type AISettings,
   chooseModel,
   deleteOpenAIKey,
-  getAISettings,
   type OllamaModel,
   type OpenAIModel,
   type Provider,
   saveOpenAIKey,
 } from '../api'
+import { AI_SETTINGS, useAISettings } from '../ai'
 import { type Field, Form } from '../Form'
 import { Icon } from '../Icon'
 import { InfoTip } from '../InfoTip'
+import { LocalModelStatus } from '../LocalModelStatus'
 import { MODELS } from '../models'
 import { PageHeading } from '../PageHeading'
 import { currentUserId } from '../session'
-
-const KEY = ['ai-settings']
 
 type ModelId = OpenAIModel | OllamaModel
 
@@ -31,10 +30,7 @@ const KEY_FIELD: Field = {
 }
 
 export function Settings() {
-  const { data, error, refetch } = useQuery({
-    queryKey: KEY,
-    queryFn: ({ client }) => getAISettings(currentUserId(client)),
-  })
+  const { data, error, refetch } = useAISettings()
 
   return (
     <>
@@ -68,8 +64,8 @@ async function apply(client: QueryClient, change: (userId: number) => Promise<AI
   const sameUser = () => currentUserId(client) === userId
   if (!sameUser()) return
   // Settings asked for earlier may still be on their way.
-  await client.cancelQueries({ queryKey: KEY })
-  if (sameUser()) client.setQueryData(KEY, settings)
+  await client.cancelQueries({ queryKey: AI_SETTINGS })
+  if (sameUser()) client.setQueryData(AI_SETTINGS, settings)
 }
 
 function Writer({ settings }: { settings: AISettings }) {
@@ -114,7 +110,7 @@ function Writer({ settings }: { settings: AISettings }) {
   return (
     <section className="section">
       <h2>Lessons</h2>
-      <p>Lessons aren&apos;t ready yet. Your choice will be used once they are.</p>
+      <p>New lessons use your choice. What is already written stays as it is.</p>
       <form onSubmit={submit}>
         <fieldset className="choices">
           <legend>What should write them?</legend>
@@ -162,6 +158,7 @@ function Writer({ settings }: { settings: AISettings }) {
             </Choice>
           ))}
         </fieldset>
+        {provider === 'ollama' && <LocalModelStatus model={model as OllamaModel} />}
         {save.error && (
           <p className="alert" role="alert">
             {save.error.message}

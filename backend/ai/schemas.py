@@ -1,5 +1,5 @@
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
 from ninja import Schema
 from pydantic import AfterValidator, SecretStr
@@ -30,3 +30,14 @@ class AISettingsOut(Schema):
     openai_model: AISettings.OpenAIModel
     ollama_model: AISettings.OllamaModel
     has_openai_key: bool
+
+
+class LocalModelIn(Schema):
+    model: AISettings.OllamaModel
+
+
+class LocalModelOut(Schema):
+    model: AISettings.OllamaModel
+    status: Literal["ready", "missing", "downloading", "failed"]
+    progress: int = 0
+    error: str = ""

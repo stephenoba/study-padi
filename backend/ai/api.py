@@ -1,15 +1,19 @@
+from typing import Any
+
 from django.db import transaction
 from django.http import HttpRequest
-from ninja import Router
+from ninja import Router, Status
 from ninja.errors import HttpError
 
 from accounts.models import User
 from accounts.schemas import MessageOut
 from accounts.security import UserRateLimit, current_user
+from ai import ollama, tasks
+from ai.answers import WriterUnavailable
 from ai.encryption import encrypt
-from ai.models import AISettings
+from ai.models import AISettings, ModelDownload
 from ai.openai import KeyRefused, OpenAIUnavailable, check_key
-from ai.schemas import AISettingsOut, ModelIn, OpenAIKeyIn
+from ai.schemas import AISettingsOut, LocalModelIn, LocalModelOut, ModelIn, OpenAIKeyIn
 
 router = Router(tags=["ai settings"])
 
@@ -74,3 +78,48 @@ def delete_openai_key(request: HttpRequest) -> AISettings:
         cleared.provider = AISettings.Provider.OLLAMA
         cleared.save(update_fields=["encrypted_openai_key", "provider"])
     return cleared
+
+
+def _installed() -> set[str]:
+    try:
+        return ollama.installed()
+    except WriterUnavailable:
+        message = "Ollama, which runs the local models, can't be reached. Try again soon."
+        raise HttpError(503, message) from None
+
+
+@router.get("/local-models", response={200: list[LocalModelOut], 503: MessageOut})
+def list_local_models(request: HttpRequest) -> list[dict[str, Any]]:
+    """Say which local models are downloaded, or on their way."""
+    downloads = {download.model: download for download in ModelDownload.objects.all()}
+    ready = _installed()  # after the downloads, or one that ends now would look missing
+    models: list[dict[str, Any]] = []
+    for model in AISettings.OllamaModel.values:
+        if model in ready:
+            models.append({"model": model, "status": "ready", "progress": 100})
+        elif download := downloads.get(model):
+            status = "failed" if download.error else "downloading"
+            progress = {"progress": download.progress, "error": download.error}
+            models.append({"model": model, "status": status, **progress})
+        else:
+            models.append({"model": model, "status": "missing"})
+    return models
+
+
+@router.post(
+    "/local-models/download",
+    response={202: None, 503: MessageOut},
+    throttle=[UserRateLimit("download", "20/h")],
+)
+def download_local_model(request: HttpRequest, data: LocalModelIn) -> Status[None]:
+    """Start downloading a model in the background, or go on after a problem."""
+    if data.model not in _installed():
+        with transaction.atomic():
+            download, created = ModelDownload.objects.select_for_update().get_or_create(
+                model=data.model
+            )
+            if created or download.error:
+                download.error = ""
+                download.save(update_fields=["error"])
+                tasks.enqueue(data.model)
+    return Status(202, None)

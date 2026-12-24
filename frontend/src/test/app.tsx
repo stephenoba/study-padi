@@ -10,6 +10,22 @@ import { routes } from '../routes'
 type Answer = [status: number, body?: unknown, headers?: Record<string, string>] | 'offline'
 type Reply = Answer | Promise<Answer>
 
+/** What pages load on the side. Used when a test sets no reply of its own. */
+const QUIET: [RegExp, Answer][] = [
+  [/^GET \/courses\/\d+\/lessons$/, [200, []]],
+  [
+    /^GET \/ai-settings$/,
+    [
+      200,
+      { provider: 'ollama', openai_model: 'gpt-6-luna', ollama_model: 'gemma4:e4b', has_openai_key: false },
+    ],
+  ],
+  [
+    /^GET \/ai-settings\/local-models$/,
+    [200, ['gemma4:e4b', 'gemma4:e2b'].map((model) => ({ model, status: 'ready', progress: 100, error: '' }))],
+  ],
+]
+
 export const unexpectedRequests: string[] = []
 
 /**
@@ -41,7 +57,11 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
       return Response.json({ csrf_token: 'test-token' })
     }
     const queue = queues.get(key)
-    const reply = queue && (queue.length > 1 ? queue.shift() : queue[0])
+    const reply = queue
+      ? queue.length > 1
+        ? queue.shift()
+        : queue[0]
+      : QUIET.find(([pattern]) => pattern.test(key))?.[1]
     if (!reply) unexpectedRequests.push(key)
     const answer = (await reply) ?? 'offline'
     if (answer === 'offline') throw new TypeError('Failed to fetch')

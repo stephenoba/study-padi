@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "courses",
     "notes",
     "ai",
+    "lessons",
 ]
 
 MIDDLEWARE = [
