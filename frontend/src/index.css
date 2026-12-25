@@ -1176,6 +1176,7 @@ button.link {
 }
 
 .ask dd {
+  flex: none;
   margin: 0;
   font-weight: 600;
   text-align: end;

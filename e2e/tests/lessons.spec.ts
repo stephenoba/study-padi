@@ -117,6 +117,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(dialog).toContainText('We estimate 9 US cents.')
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await checkPage(page, question)
+    expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0)
+    const ends = await dialog.locator('dd').evaluateAll((all) => all.map((dd) => dd.getBoundingClientRect().right))
+    expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(1) // in one line, inside the box
     await page.screenshot({
       path: `test-results/cost-${colorScheme}-${test.info().project.name}.png`,
     })
