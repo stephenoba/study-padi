@@ -96,6 +96,46 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the cost of GPT is agreed to first in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    // As if there was a key, which would have to be a real one.
+    const cost = { input_tokens: 24_010, output_tokens: 12_000, dollars: 0.084, max_dollars: 0.21 }
+    await answer(page, /\/lessons\/estimate$/, () => ({ model: 'gpt-6.1-terra', cost }))
+    await courseWithNotes(page)
+    const started: unknown[] = []
+    await page.route(/\/lessons$/, (route) => {
+      if (route.request().method() !== 'POST') return route.continue()
+      started.push(route.request().postDataJSON())
+      return route.fulfill({ status: 409, json: { detail: 'This model costs money.' } })
+    })
+    const topic = page.getByLabel('What do you want to learn?')
+    await topic.fill(`How does a stack work? ${'W'.repeat(150)}`)
+    await topic.press('Enter')
+    const question = 'Write this lesson with GPT-6.1 Terra?'
+    const dialog = page.getByRole('dialog', { name: question })
+    await expect(dialog).toContainText('We estimate 9 US cents.')
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await checkPage(page, question)
+    await page.screenshot({
+      path: `test-results/cost-${colorScheme}-${test.info().project.name}.png`,
+    })
+    await page.keyboard.press('Enter') // a second Enter spends nothing
+    await expect(dialog).toBeHidden()
+    await expect(topic).toBeFocused()
+    await topic.press('Enter')
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    expect(started).toEqual([])
+
+    await topic.press('Enter')
+    await dialog.getByRole('button', { name: 'Agree and write this lesson' }).click()
+    await expect(page.getByRole('alert')).toHaveText('This model costs money.')
+    expect(started).toEqual([{ topic: `How does a stack work? ${'W'.repeat(150)}`, agreed_model: 'gpt-6.1-terra' }])
+  })
+}
+
 test('a real model writes a lesson from the notes', async ({ page, browser }) => {
   test.skip(test.info().project.name !== 'desktop', 'Once is enough for something this slow.')
   test.setTimeout(10 * 60_000)

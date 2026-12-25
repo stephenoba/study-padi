@@ -1125,6 +1125,62 @@ button.link {
   gap: 1rem;
 }
 
+/* A question that has to be answered first */
+
+.ask {
+  width: min(30rem, 100% - 2rem);
+  padding: 1.5rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+
+.ask[open] {
+  display: grid;
+  gap: 1rem;
+}
+
+/* A scroll container, so that scrolling over it doesn't scroll the page. */
+.ask::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 50%);
+}
+
+.ask h1 {
+  font-size: 1.4rem;
+}
+
+.ask .name,
+.ask dd {
+  white-space: nowrap;
+}
+
+.ask .topic {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ask dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.ask dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ask dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+}
+
 /* A lesson */
 
 .lesson-status,

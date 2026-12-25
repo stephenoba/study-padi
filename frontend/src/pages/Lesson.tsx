@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
-import { ApiError, type Lesson as LessonData, type LessonPart } from '../api'
+import { useAgreement } from '../agreement'
+import { ApiError, estimateRest, type Lesson as LessonData, type LessonPart } from '../api'
+import { CostDialog } from '../CostDialog'
 import { focusIfLost } from '../focus'
 import { goOn, removeLesson, useLesson } from '../lessons'
 import { modelName } from '../models'
@@ -53,7 +55,11 @@ function Status({ lesson, courseId }: { lesson: LessonData; courseId: number }) 
   const client = useQueryClient()
   const message = useRef<HTMLParagraphElement>(null)
   const button = useRef<HTMLButtonElement>(null)
-  const retry = useMutation({ mutationFn: () => goOn(client, courseId, lesson) })
+  const retry = useAgreement({
+    estimate: () => estimateRest(courseId, lesson.id),
+    start: (_: void, model) => goOn(client, courseId, lesson, model),
+    onStarted: () => focusIfLost(message, button),
+  })
   const { parts, status } = lesson
   // Told only to those who waited for it.
   const [waited, setWaited] = useState(false)
@@ -96,16 +102,21 @@ function Status({ lesson, courseId }: { lesson: LessonData; courseId: number }) 
               className="primary"
               ref={button}
               aria-disabled={retry.isPending}
-              onClick={() => {
-                if (!retry.isPending) {
-                  retry.mutate(undefined, { onSuccess: () => focusIfLost(message, button) })
-                }
-              }}
+              onClick={() => retry.begin()}
             >
               {retry.isPending ? 'One moment…' : 'Try again'}
             </button>
             <Link to="/settings">Settings</Link>
           </div>
+          {retry.asked && (
+            <CostDialog
+              {...retry.asked}
+              topic={lesson.topic}
+              action="Finish this lesson"
+              onAgree={retry.agree}
+              onClose={retry.forget}
+            />
+          )}
         </>
       )}
     </div>

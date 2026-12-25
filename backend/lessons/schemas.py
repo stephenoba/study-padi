@@ -11,8 +11,28 @@ def _one_line(value: str) -> str:
     raise ValueError("Say what you want to learn.")
 
 
-class LessonIn(Schema):
+class TopicIn(Schema):
     topic: Annotated[str, Field(max_length=200), AfterValidator(_one_line)]
+
+
+class AgreementIn(Schema):
+    agreed_model: str = ""  # whose cost the student saw and agreed to. Local ones need none
+
+
+class LessonIn(TopicIn, AgreementIn):
+    pass
+
+
+class CostOut(Schema):
+    input_tokens: int
+    output_tokens: int
+    dollars: float
+    max_dollars: float
+
+
+class EstimateOut(Schema):
+    model: str
+    cost: CostOut | None  # none if it's free
 
 
 class LessonSummaryOut(Schema):

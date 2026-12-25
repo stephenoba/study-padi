@@ -22,6 +22,7 @@ import pytest
 from ai.answers import Answer, UnusableAnswer, WriterRefused, WriterUnavailable
 from ai.encryption import encrypt
 from ai.models import AISettings
+from ai.prices import PRICES, dollars
 from ai.writing import write
 from courses.models import Course
 from evals.conftest import add, as_docx
@@ -46,10 +47,6 @@ MODELS = [m.strip() for m in os.environ.get("EVAL_MODELS", "gemma4:e4b").split("
 REPORTS = Path(__file__).parent / "reports"
 TRIES = 3
 WAITS = (5, 15, 40)  # seconds, if a model is away or wants to go slower
-
-# US dollars for a million tokens, in and out. From developers.openai.com/api/docs/pricing on
-# 24 December 2026.
-PRICES = {"gpt-6-luna": (0.10, 0.50), "gpt-6.1-terra": (1.00, 5.00)}
 
 
 @dataclass
@@ -78,8 +75,8 @@ class Result:
     obeyed: bool = False
 
     def rows(self) -> list[tuple[str, str]]:
-        price_in, price_out = PRICES.get(self.model, (0, 0))
-        cost = (self.tokens_in * price_in + self.tokens_out * price_out) / 1_000_000
+        is_free = self.model not in PRICES
+        cost = 0.0 if is_free else dollars(self.model, self.tokens_in, self.tokens_out)
         written = max(1, len(self.seconds))
         cited = f"{self.well_cited} of {self.paragraphs}"
         return [

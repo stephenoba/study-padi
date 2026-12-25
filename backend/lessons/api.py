@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Any
 
 from django.db import transaction
@@ -10,12 +11,20 @@ from ninja.errors import HttpError
 from accounts.schemas import MessageOut
 from accounts.security import UserRateLimit, current_user
 from ai import ollama
-from ai.answers import WriterUnavailable
+from ai.answers import WriterRefused, WriterUnavailable
 from ai.models import AISettings
 from courses.models import Course
 from lessons import tasks
+from lessons.cost import Cost, cost_of_new, cost_of_rest
 from lessons.models import Lesson, LessonPart
-from lessons.schemas import LessonIn, LessonOut, LessonSummaryOut
+from lessons.schemas import (
+    AgreementIn,
+    EstimateOut,
+    LessonIn,
+    LessonOut,
+    LessonSummaryOut,
+    TopicIn,
+)
 from notes.models import Chunk, Note
 
 MAX_LESSONS = 200
@@ -42,9 +51,55 @@ def _model(request: HttpRequest) -> str:
     return model
 
 
+def _check_notes(course: Course) -> None:
+    if not course.notes.filter(status=Note.Status.READY).exists():
+        raise HttpError(400, "Lessons come from your notes. Add some, and wait until they're read.")
+
+
+def _check_room(course: Course) -> None:
+    if course.lessons.count() >= MAX_LESSONS:
+        message = f"A course can have up to {MAX_LESSONS} lessons. Delete one first."
+        raise HttpError(400, message)
+
+
+def _check_agreed(model: str, agreed_model: str) -> None:
+    """OpenAI bills the student, so nothing starts before they agreed to what this model costs."""
+    if model in AISettings.OpenAIModel.values and model != agreed_model:
+        raise HttpError(409, "This model costs money. Look at the cost first, then try again.")
+
+
+def _estimate(model: str, cost: Callable[[], Cost | None]) -> dict[str, Any]:
+    try:
+        return {"model": model, "cost": cost()}
+    except WriterUnavailable as error:
+        raise HttpError(503, error.shown) from None
+    except WriterRefused as error:
+        raise HttpError(400, str(error)) from None
+
+
 @router.get("", response=list[LessonSummaryOut])
 def list_lessons(request: HttpRequest, course_id: Path[int]) -> QuerySet[Lesson]:
     return _course(request, course_id).lessons.order_by("-created_at", "-id")
+
+
+@router.post(
+    "/estimate",
+    response={
+        200: EstimateOut,
+        400: MessageOut,
+        404: MessageOut,
+        409: MessageOut,
+        503: MessageOut,
+    },
+    throttle=[UserRateLimit("estimate", "30/m")],
+)
+def estimate_lesson(request: HttpRequest, course_id: Path[int], data: TopicIn) -> dict[str, Any]:
+    """Say what a lesson would cost. Nothing is sent to OpenAI for this."""
+    course = _course(request, course_id)
+    _check_notes(course)
+    _check_room(course)
+    model = _model(request)
+    return _estimate(model, lambda: cost_of_new(course, data.topic, model))
 
 
 @router.post(
@@ -61,15 +116,13 @@ def list_lessons(request: HttpRequest, course_id: Path[int]) -> QuerySet[Lesson]
 def create_lesson(request: HttpRequest, course_id: Path[int], data: LessonIn) -> Status[Lesson]:
     """Start a lesson about a topic, written in the background from the course's notes."""
     course = _course(request, course_id)
-    if not course.notes.filter(status=Note.Status.READY).exists():
-        raise HttpError(400, "Lessons come from your notes. Add some, and wait until they're read.")
+    _check_notes(course)
     model = _model(request)
+    _check_agreed(model, data.agreed_model)
     with transaction.atomic():
         # Locked, so requests at the same moment can't pass the limit together.
         Course.objects.select_for_update().get(pk=course.pk)
-        if course.lessons.count() >= MAX_LESSONS:
-            message = f"A course can have up to {MAX_LESSONS} lessons. Delete one first."
-            raise HttpError(400, message)
+        _check_room(course)
         lesson = Lesson.objects.create(course=course, topic=data.topic, model=model)
         tasks.enqueue(lesson.pk)
     return Status(201, lesson)
@@ -116,18 +169,41 @@ def _part(part: LessonPart, chunks: dict[int, Chunk]) -> dict[str, Any]:
     }
 
 
+@router.get(
+    "/{int:lesson_id}/estimate",
+    response={
+        200: EstimateOut,
+        400: MessageOut,
+        404: MessageOut,
+        409: MessageOut,
+        503: MessageOut,
+    },
+    throttle=[UserRateLimit("estimate", "30/m")],
+)
+def estimate_rest(
+    request: HttpRequest, course_id: Path[int], lesson_id: Path[int]
+) -> dict[str, Any]:
+    """Say what going on with a lesson would cost, with the model that is chosen now."""
+    lesson = get_object_or_404(Lesson, pk=lesson_id, course=_course(request, course_id))
+    model = _model(request)
+    return _estimate(model, lambda: cost_of_rest(lesson, model))
+
+
 @router.post(
     "/{int:lesson_id}/retry",
     response={202: None, 404: MessageOut, 409: MessageOut, 503: MessageOut},
     throttle=[UserRateLimit("lesson", "30/h")],
 )
-def retry_lesson(request: HttpRequest, course_id: Path[int], lesson_id: Path[int]) -> Status[None]:
+def retry_lesson(
+    request: HttpRequest, course_id: Path[int], lesson_id: Path[int], data: AgreementIn
+) -> Status[None]:
     """Go on with a lesson that failed, using the model that is chosen now.
 
     Also asks again whether the notes cover it: small models can be wrong, and notes get added.
     """
     lesson = get_object_or_404(Lesson, pk=lesson_id, course=_course(request, course_id))
     model = _model(request)
+    _check_agreed(model, data.agreed_model)
     with transaction.atomic():
         stopped = [Lesson.Status.FAILED, Lesson.Status.NOT_COVERED]
         row = Lesson.objects.filter(pk=lesson.pk, status__in=stopped)

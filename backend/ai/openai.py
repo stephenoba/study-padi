@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from ai.answers import Answer, UnusableAnswer, WriterBusy, WriterRefused, WriterUnavailable
 
 URL = "https://api.openai.com/v1"
+MAX_OUTPUT_TOKENS = 5000  # for one answer, with its reasoning, which is billed too
 
 # From https://developers.openai.com/api/docs/guides/error-codes
 # When checking a key, before it's saved.
@@ -83,7 +84,7 @@ def generate(
                     }
                 },
                 "reasoning": {"effort": "low"},
-                "max_output_tokens": 5000,  # with its reasoning, which is billed too
+                "max_output_tokens": MAX_OUTPUT_TOKENS,
                 "store": False,  # or OpenAI would keep the notes with the answer
             },
             timeout=httpx.Timeout(180, connect=10),

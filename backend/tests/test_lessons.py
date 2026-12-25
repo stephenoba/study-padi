@@ -2,6 +2,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -14,12 +15,13 @@ from ai import ollama
 from ai.answers import UnusableAnswer, WriterBusy, WriterRefused
 from ai.encryption import encrypt
 from ai.models import AISettings, ModelDownload
+from ai.prices import PRICES
 from ai.tasks import fail_abandoned as fail_abandoned_downloads
 from courses.models import Course
 from lessons import tasks, writing
 from lessons.models import Lesson, LessonPart
 from lessons.prompts import INSTRUCTIONS
-from notes.embeddings import EmbeddingUnavailable
+from notes.embeddings import EmbeddingRejected, EmbeddingUnavailable
 from notes.models import Chunk, Note
 from tests.conftest import ApiClient
 from tests.test_notes import delete, fake_vector, run_worker, sign_in
@@ -148,7 +150,9 @@ def url(course: Course, *path: object) -> str:
 
 
 def start(client: ApiClient, course: Course, topic: str = "stack") -> Lesson:
-    response = client.send(url(course), {"topic": topic})
+    """As a student does, who agrees to what the model costs."""
+    model = client.get("/api/ai-settings").json()["openai_model"]
+    response = client.send(url(course), {"topic": topic, "agreed_model": model})
     assert response.status_code == 201, response.content
     return Lesson.objects.get(pk=response.json()["id"])
 
@@ -611,9 +615,11 @@ def test_other_students_cannot_reach_lessons(ada: ApiClient, course: Course) -> 
     for where in (course, mine):
         assert bob.get(url(where, lesson.pk)).status_code == 404
         assert bob.send(url(where, lesson.pk, "retry")).status_code == 404
+        assert bob.get(url(where, lesson.pk, "estimate")).status_code == 404
         assert delete(bob, url(where, lesson.pk)).status_code == 404
     assert bob.get(url(course)).status_code == 404
     assert bob.send(url(course), {"topic": "stack"}).status_code == 404
+    assert bob.send(url(course, "estimate"), {"topic": "stack"}).status_code == 404
     assert bob.get(url(mine)).json() == []
     assert ApiClient().get(url(course, lesson.pk)).status_code == 401
     assert Lesson.objects.count() == 1
@@ -665,7 +671,7 @@ def test_a_model_that_cannot_be_used_is_refused_at_once(
     models.tags_status = 500
     assert ada.send(url(course), {"topic": "stack"}).status_code == 503
     use_gpt(course)  # which doesn't need Ollama to write
-    assert ada.send(url(course), {"topic": "stack"}).status_code == 201
+    start(ada, course)
 
 
 def test_limits(ada: ApiClient, course: Course, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -673,9 +679,121 @@ def test_limits(ada: ApiClient, course: Course, monkeypatch: pytest.MonkeyPatch)
     start(ada, course)
     response = ada.send(url(course), {"topic": "stack"})
     assert (response.status_code, "up to 1 lessons" in response.json()["detail"]) == (400, True)
+    assert "up to 1 lessons" in estimate(ada, course).json()["detail"]
     monkeypatch.setattr("lessons.api.MAX_LESSONS", 100)
     codes = [ada.send(url(course), {"topic": "stack"}).status_code for _ in range(29)]
     assert codes == [201] * 28 + [429]
+
+
+# What it costs
+
+
+def estimate(client: ApiClient, course: Course, topic: str = "stack") -> Any:
+    return client.send(url(course, "estimate"), {"topic": topic})
+
+
+def test_every_gpt_model_has_a_price() -> None:
+    assert set(PRICES) == set(AISettings.OpenAIModel.values)
+
+
+def test_a_local_model_is_free(ada: ApiClient, course: Course) -> None:
+    assert estimate(ada, course).json() == {"model": "gemma4:e4b", "cost": None}
+    assert ada.send(url(course), {"topic": "stack"}).status_code == 201
+
+
+def test_the_cost_is_estimated_without_asking_openai(
+    ada: ApiClient, course: Course, models: Models
+) -> None:
+    use_gpt(course)
+    body = estimate(ada, course).json()
+    assert body["model"] == "gpt-6-luna"
+    cost = body["cost"]
+    assert cost["output_tokens"] == 6 * 2000  # two to plan, and four parts
+    expected = (cost["input_tokens"] * 0.10 + cost["output_tokens"] * 0.50) / 1_000_000
+    assert cost["dollars"] == pytest.approx(expected, rel=0.001)
+    assert cost["dollars"] < cost["max_dollars"] < 0.05
+    assert not models.requests
+    assert not Lesson.objects.exists()
+
+    AISettings.objects.update(openai_model="gpt-6.1-terra")
+    dear = estimate(ada, course).json()["cost"]
+    assert dear["dollars"] == pytest.approx(10 * cost["dollars"])
+    add_passages(course, "more.pdf", *(f"A stack {'of plates ' * 100}{n}" for n in range(8)))
+    assert estimate(ada, course).json()["cost"]["input_tokens"] > 2 * dear["input_tokens"]
+
+
+def test_the_estimate_covers_what_is_sent(ada: ApiClient, course: Course, models: Models) -> None:
+    use_gpt(course)
+    add_passages(course, "more.pdf", *(f"A stack {'of plates ' * 100}{n}" for n in range(8)))
+    expected = estimate(ada, course).json()["cost"]
+    everything = {"kind": "explanation", "heading": "Stacks", "passages": [1, 2, 3]}
+    models.answers = [{"parts": [everything] * 4}, *[part()] * 4]
+    assert write_all(start(ada, course)).status == "ready"
+    sent = [
+        (r["instructions"], r["input"], json.dumps(r["text"]["format"]["schema"]))
+        for r in models.requests
+    ]
+    assert len(sent) == 6
+    assert expected["input_tokens"] >= sum(writing.tokens(text) for r in sent for text in r)
+
+
+def test_gpt_writes_nothing_before_its_cost_is_agreed_to(ada: ApiClient, course: Course) -> None:
+    use_gpt(course)
+    for agreed in ({}, {"agreed_model": ""}, {"agreed_model": "gpt-6.1-terra"}):
+        response = ada.send(url(course), {"topic": "stack", **agreed})
+        assert response.status_code == 409
+        assert "Look at the cost" in response.json()["detail"]
+    assert not Lesson.objects.exists()
+    lesson = start(ada, course)
+    Lesson.objects.update(status="failed")
+    assert ada.send(url(course, lesson.pk, "retry")).status_code == 409
+    lesson.refresh_from_db()
+    assert lesson.status == "failed"
+    agreed = {"agreed_model": "gpt-6-luna"}
+    assert ada.send(url(course, lesson.pk, "retry"), agreed).status_code == 202
+
+
+def test_going_on_costs_only_what_is_left(ada: ApiClient, course: Course, models: Models) -> None:
+    use_gpt(course)
+    lesson = start(ada, course)
+
+    def rest() -> Any:
+        return ada.get(url(course, lesson.pk, "estimate")).json()["cost"]
+
+    assert rest() == estimate(ada, course).json()["cost"]  # not even planned
+    models.answers = [PLAN, part(), part()]
+    writing.write_next(lesson.pk)
+    assert rest()["output_tokens"] == 2 * 2000
+    writing.write_next(lesson.pk)
+    assert rest()["output_tokens"] == 2000
+    Chunk.objects.all().delete()
+    assert rest() is None  # the last part can't be written any more
+    AISettings.objects.update(provider="ollama")
+    assert ada.get(url(course, lesson.pk, "estimate")).json()["cost"] is None
+
+
+def test_estimates_are_rate_limited(ada: ApiClient, course: Course) -> None:
+    lesson = start(ada, course)
+    codes = [estimate(ada, course).status_code for _ in range(30)]
+    assert codes == [200] * 30
+    assert estimate(ada, course).status_code == 429
+    assert ada.get(url(course, lesson.pk, "estimate")).status_code == 429
+
+
+def test_an_estimate_that_cannot_be_made_says_why(
+    ada: ApiClient, course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_gpt(course)
+    assert estimate(ada, course, " ").status_code == 422
+    search = Mock(side_effect=EmbeddingUnavailable)
+    monkeypatch.setattr(writing, "search", search)
+    response = estimate(ada, course)
+    assert (response.status_code, "can't be searched" in response.json()["detail"]) == (503, True)
+    search.side_effect = EmbeddingRejected
+    response = estimate(ada, course)
+    assert (response.status_code, "shorter one" in response.json()["detail"]) == (400, True)
+    Note.objects.update(status="processing")
+    assert "Add some" in estimate(ada, course).json()["detail"]
 
 
 def test_deleting(ada: ApiClient, course: Course, models: Models) -> None:
