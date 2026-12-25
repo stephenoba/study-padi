@@ -234,6 +234,71 @@ test('settings asked for before a save do not undo it', async () => {
   expect(await gpt()).toBeEnabled()
 })
 
+test('answers that arrive in the wrong order do not hide a key that was saved', async () => {
+  const slow = Promise.withResolvers<Reply>()
+  const e2b = { ollama_model: 'gemma4:e2b' }
+  fakeApi({
+    ...signedIn,
+    'GET /ai-settings': [settings('ollama', false), settings('ollama', true, e2b)] as never,
+    'PUT /ai-settings/model': slow.promise,
+    'PUT /ai-settings/openai-key': settings('ollama', true, e2b),
+  })
+  const app = renderApp('/settings')
+  await local()
+  await app.user.click(model('Gemma 4 E2B'))
+  await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
+  await app.user.type(screen.getByLabelText('API key'), SECRET)
+  await app.user.click(screen.getByRole('button', { name: 'Save key' }))
+  await screen.findByText(/^Key saved/)
+  slow.resolve(settings('ollama', false, e2b)) // made before the key was saved
+  await screen.findByText('Choice saved.')
+  expect(screen.getByRole('button', { name: 'Remove key' })).toBeInTheDocument()
+  expect(await gpt()).toBeEnabled()
+})
+
+test('if the settings cannot be loaded again, the last answer is shown', async () => {
+  const slow = Promise.withResolvers<Reply>()
+  fakeApi({
+    ...signedIn,
+    'GET /ai-settings': [settings('ollama', false), [500, {}]] as never,
+    'PUT /ai-settings/model': slow.promise,
+    'PUT /ai-settings/openai-key': settings('ollama', true),
+  })
+  const app = renderApp('/settings')
+  await local()
+  await app.user.click(model('Gemma 4 E2B'))
+  await app.user.click(screen.getByRole('button', { name: 'Save choice' }))
+  await app.user.type(screen.getByLabelText('API key'), SECRET)
+  await app.user.click(screen.getByRole('button', { name: 'Save key' }))
+  await screen.findByText(/^Key saved/)
+  expect(await gpt()).toBeEnabled()
+  slow.resolve(settings('ollama', true, { ollama_model: 'gemma4:e2b' }))
+  await screen.findByText('Choice saved.')
+})
+
+test('a key changed in another tab meanwhile is told, and the page catches up', async () => {
+  const detail = "Another change to your key started meanwhile, so this one wasn't saved."
+  fakeApi({
+    ...signedIn,
+    'GET /ai-settings': [settings('ollama', true), settings('ollama', false)] as never,
+    'PUT /ai-settings/openai-key': [409, { detail }],
+  })
+  const app = renderApp('/settings')
+  await app.user.type(await screen.findByLabelText('New API key'), SECRET)
+  await app.user.click(screen.getByRole('button', { name: 'Replace key' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument())
+  expect(screen.getByRole('alert')).toHaveTextContent(detail)
+})
+
+test('a save that ends after signing out changes nothing', async () => {
+  const { app, finish } = await saveSlowly([])
+  await act(() => setUser(app.client, null))
+  finish()
+  await settle()
+  expect(app.client.getQueryData(['ai-settings'])).toBeUndefined()
+})
+
 test('a pick that was never saved does not come back with a new key', async () => {
   fakeApi({
     ...signedIn,

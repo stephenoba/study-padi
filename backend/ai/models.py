@@ -33,6 +33,9 @@ class AISettings(models.Model):
         max_length=50, choices=OllamaModel, default=OllamaModel.GEMMA_E4B
     )
     encrypted_openai_key = models.TextField(blank=True)
+    # Counts the times the key was saved, deleted or sent to be checked. A check takes a while,
+    # and by its end this says whether the student has changed their mind.
+    key_version = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints: ClassVar[list[models.BaseConstraint]] = [

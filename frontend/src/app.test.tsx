@@ -349,6 +349,27 @@ test('the reset link leaves the address bar and still works', async () => {
   await heading('Sign in')
 })
 
+test('changing the password drops what was loaded, and a check that was on its way', async () => {
+  const late = Promise.withResolvers<[number, unknown]>()
+  fakeApi({
+    'GET /courses': [200, [{ id: 7, code: 'CSC 201', name: 'Data', files_ready: 0, files_processing: 0, files_failed: 0 }]],
+    'GET /me': [[200, ada], late.promise, visitor] as never,
+    'POST /password-reset/confirm': [204],
+  })
+  const app = renderApp('/')
+  await waitFor(() => expect(app.client.getQueryData(['courses'])).toBeDefined())
+  await act(() => app.router.navigate('/reset-password#uid=MQ&token=abc-123'))
+  await app.user.type(await screen.findByLabelText('New password'), 'a brand new one')
+  act(() => void app.client.refetchQueries({ queryKey: ['user'] }))
+  await app.user.click(screen.getByRole('button', { name: 'Save password' }))
+  await heading('Password changed')
+  late.resolve([200, ada])
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+  expect(app.client.getQueryCache().getAll()).toEqual([])
+  await app.user.click(screen.getByRole('link', { name: 'Go to sign in' }))
+  await heading('Sign in')
+})
+
 test('a second reset link in the same tab starts afresh', async () => {
   const calls = fakeApi({ 'POST /password-reset/confirm': [204] })
   const app = renderApp('/reset-password#uid=MQ&token=first')

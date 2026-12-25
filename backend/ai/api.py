@@ -47,16 +47,26 @@ def choose_model(request: HttpRequest, data: ModelIn) -> AISettings:
     return chosen
 
 
+def _new_key_version(user: User) -> int:
+    """Start a change to the key. Any that started earlier and still runs is out of date."""
+    with transaction.atomic():
+        changing = _locked(user)
+        changing.key_version += 1
+        changing.save(update_fields=["key_version"])
+    return changing.key_version
+
+
 @router.put(
     "/openai-key",
-    response={200: AISettingsOut, 400: MessageOut, 503: MessageOut},
+    response={200: AISettingsOut, 400: MessageOut, 409: MessageOut, 503: MessageOut},
     throttle=[UserRateLimit("openai-key", "20/h")],
 )
 def save_openai_key(request: HttpRequest, data: OpenAIKeyIn) -> AISettings:
     """Check a key with OpenAI and store it encrypted, replacing any earlier one."""
     key = data.key.get_secret_value()
+    version = _new_key_version(current_user(request))
     try:
-        check_key(key)
+        check_key(key)  # not while holding the lock, because it can take seconds
     except KeyRefused as error:
         raise HttpError(400, str(error)) from None
     except OpenAIUnavailable:
@@ -64,6 +74,9 @@ def save_openai_key(request: HttpRequest, data: OpenAIKeyIn) -> AISettings:
         raise HttpError(503, message) from None
     with transaction.atomic():
         saved = _locked(current_user(request))
+        if saved.key_version != version:
+            message = "Another change to your key started meanwhile, so this one wasn't saved."
+            raise HttpError(409, message)
         saved.encrypted_openai_key = encrypt(key)
         saved.save(update_fields=["encrypted_openai_key"])
     return saved
@@ -76,7 +89,8 @@ def delete_openai_key(request: HttpRequest) -> AISettings:
         cleared = _locked(current_user(request))
         cleared.encrypted_openai_key = ""
         cleared.provider = AISettings.Provider.OLLAMA
-        cleared.save(update_fields=["encrypted_openai_key", "provider"])
+        cleared.key_version += 1  # so a key that is still being checked isn't saved after this
+        cleared.save(update_fields=["encrypted_openai_key", "provider", "key_version"])
     return cleared
 
 

@@ -29,14 +29,20 @@ export function currentUserId(client: QueryClient): number {
   return user.id
 }
 
+/** Whether a page drawn for this user is still theirs, for work that ends after a while. */
+export const isCurrentUser = (client: QueryClient, userId: number) =>
+  client.getQueryData<User | null>(KEY)?.id === userId
+
 /** Ask again who is signed in, unless that was moments ago. For when the page changes. */
 export function recheckUser(client: QueryClient) {
   void client.refetchQueries({ queryKey: KEY, stale: true }, { cancelRefetch: false })
 }
 
-/** Make the next page ask the server who is signed in. */
-export function forgetUser(client: QueryClient) {
-  client.removeQueries({ queryKey: KEY })
+/** Drop everything loaded, and make the next page ask the server who is signed in. */
+export async function forgetUser(client: QueryClient) {
+  // A check that started earlier may still be on its way, with the old answer.
+  await client.cancelQueries({ queryKey: KEY })
+  client.removeQueries()
 }
 
 /** `data` is the user, null for a visitor, or undefined until it's known. */

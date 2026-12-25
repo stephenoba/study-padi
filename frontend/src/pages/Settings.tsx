@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 
 import {
   type AISettings,
+  ApiError,
   chooseModel,
   deleteOpenAIKey,
   type OllamaModel,
@@ -17,7 +18,7 @@ import { InfoTip } from '../InfoTip'
 import { LocalModelStatus } from '../LocalModelStatus'
 import { MODELS } from '../models'
 import { PageHeading } from '../PageHeading'
-import { currentUserId } from '../session'
+import { currentUserId, isCurrentUser } from '../session'
 
 type ModelId = OpenAIModel | OllamaModel
 
@@ -56,16 +57,37 @@ export function Settings() {
   )
 }
 
-/** Send a change, and show the settings it answers with. */
+/** Changes on their way, and whether another was at the same time. */
+const running = new Set<{ overlaps: boolean }>()
+
+/** Send a change, and show the settings it leads to. */
 async function apply(client: QueryClient, change: (userId: number) => Promise<AISettings>) {
   const userId = currentUserId(client)
-  const settings = await change(userId)
-  // Someone else may have signed in meanwhile, and their page must be left alone.
-  const sameUser = () => currentUserId(client) === userId
-  if (!sameUser()) return
-  // Settings asked for earlier may still be on their way.
-  await client.cancelQueries({ queryKey: AI_SETTINGS })
-  if (sameUser()) client.setQueryData(AI_SETTINGS, settings)
+  // Someone may have signed out or in meanwhile, and their page must be left alone.
+  const sameUser = () => isCurrentUser(client, userId)
+  const reload = () => client.invalidateQueries({ queryKey: AI_SETTINGS })
+
+  const self = { overlaps: running.size > 0 }
+  for (const other of running) other.overlaps = true
+  running.add(self)
+  try {
+    const settings = await change(userId)
+    if (!sameUser()) return
+    // Answers can arrive in another order than the server made the changes, so ask for the result.
+    if (self.overlaps) {
+      await reload()
+      if (client.getQueryState(AI_SETTINGS)?.status !== 'error') return
+    }
+    // Settings asked for earlier may still be on their way.
+    await client.cancelQueries({ queryKey: AI_SETTINGS })
+    if (sameUser()) client.setQueryData(AI_SETTINGS, settings)
+  } catch (error) {
+    // They were changed somewhere else, such as in another tab.
+    if (error instanceof ApiError && error.status === 409 && sameUser()) void reload()
+    throw error
+  } finally {
+    running.delete(self)
+  }
 }
 
 function Writer({ settings }: { settings: AISettings }) {

@@ -69,7 +69,7 @@ Without a graphics card, a long file can take minutes: about 0.4 seconds for eac
 docker compose exec api python manage.py reembed
 ```
 
-Notes can't be searched until they've been embedded again. If some fail, such as when the model wasn't there yet, run `reembed` again.
+Notes can't be searched until they've been embedded again. If some fail, such as when the model wasn't there yet, run `reembed` again. If you pulled a newer version of the same model, add `--all`.
 
 ## Lessons
 
