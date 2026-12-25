@@ -73,7 +73,7 @@ function ChoosePassword({ link }: { link: ResetLink }) {
         submitLabel="Save password"
         onSubmit={async ({ password = '' }) => {
           await confirmPasswordReset({ ...link, password })
-          forgetUser(client) // this browser may have just been signed out too
+          await forgetUser(client) // this browser may have just been signed out too
           setDone(true)
         }}
       />

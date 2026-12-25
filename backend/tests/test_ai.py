@@ -261,6 +261,43 @@ def test_reencrypting_does_not_bring_back_a_replaced_key(ada: ApiClient) -> None
     assert AISettings.objects.get().openai_key() == newer
 
 
+def during_the_check(monkeypatch: pytest.MonkeyPatch, happens: Callable[[], Any]) -> None:
+    """Do something while OpenAI checks the next key."""
+
+    def check(key: str) -> None:
+        monkeypatch.setattr("ai.api.check_key", check_key)
+        happens()
+
+    monkeypatch.setattr("ai.api.check_key", check)
+
+
+@pytest.mark.parametrize("had_a_key", [True, False])
+def test_a_key_deleted_while_another_is_checked_stays_deleted(
+    ada: ApiClient, monkeypatch: pytest.MonkeyPatch, had_a_key: bool
+) -> None:
+    if had_a_key:
+        save_key(ada)
+    during_the_check(monkeypatch, lambda: change(ada, "DELETE", "openai-key"))
+    response = save_key(ada, "sk-slow-key-1234567890")
+    assert response.status_code == 409
+    assert "wasn't saved" in response.json()["detail"]
+    assert ada.get(SETTINGS).json() == NOTHING
+
+
+def test_the_key_sent_last_wins(ada: ApiClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    newer = "sk-newer-key-1234567890"
+    during_the_check(monkeypatch, lambda: save_key(ada, newer))
+    assert save_key(ada, "sk-slow-key-1234567890").status_code == 409
+    assert AISettings.objects.get().openai_key() == newer
+
+
+def test_choosing_a_model_during_the_check_does_not_stop_it(
+    ada: ApiClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    during_the_check(monkeypatch, lambda: choose(ada, "gemma4:e2b"))
+    assert save_key(ada).json() == {**WITH_KEY, "ollama_model": "gemma4:e2b"}
+
+
 def test_students_have_their_own_settings(ada: ApiClient) -> None:
     bob = sign_in("bob@example.com")
     save_key(ada)

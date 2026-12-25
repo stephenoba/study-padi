@@ -7,6 +7,7 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -25,6 +26,7 @@ from accounts.models import User
 from accounts.security import UserRateLimit
 from courses.models import Course
 from notes import extract, processing, tasks
+from notes.embeddings import EmbeddingUnavailable, embed_passages
 from notes.files import display_name
 from notes.models import Chunk, Note
 from tests.conftest import PASSWORD, ApiClient
@@ -233,6 +235,28 @@ def test_failed_save_leaves_no_file(
     assert not stored_files()
 
 
+def test_a_file_named_like_a_stored_one_cannot_delete_it(
+    ada: ApiClient, course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed save deletes its own file by name, and a student picks the name."""
+    victim = add_note(course, pdf("A queue"), "pdf")
+    monkeypatch.setattr(Note, "save", Mock(side_effect=IntegrityError("before it's written")))
+    token = ada.get("/api/auth/csrf").json()["csrf_token"]
+    for name in (victim.file.name, f"C:\\{victim.file.name}", f"../{victim.file.name}"):
+        # By hand, because Django's test client tidies the name itself.
+        head = f'--B\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+        body = head.encode() + b"Content-Type: application/pdf\r\n\r\n" + pdf("x") + b"\r\n--B--"
+        with pytest.raises(IntegrityError):
+            ada.generic(
+                "POST",
+                f"/api/courses/{course.pk}/notes",
+                body,
+                content_type="multipart/form-data; boundary=B",
+                headers={"X-CSRFToken": token},
+            )
+    assert stored_files() == [Path(victim.file.path)]
+
+
 def test_same_file_twice_is_refused_and_leaves_nothing(ada: ApiClient, course: Course) -> None:
     upload(ada, course.pk, pdf("A stack"))
     response = upload(ada, course.pk, pdf("A stack"), "copy.pdf")
@@ -362,6 +386,71 @@ def test_a_retry_continues_where_it_stopped(
         ["search_document: one"],
         ["search_document: two"],
     ]
+
+
+def test_a_note_whose_worker_stopped_at_the_very_end_is_finished(
+    course: Course, ollama: list[Any]
+) -> None:
+    note = add_note(course, pdf("A stack"), "pdf")
+    process_note(note.pk)
+    Note.objects.update(status=Note.Status.PROCESSING)
+    ollama.clear()
+    process_note(note.pk)
+    note.refresh_from_db()
+    assert note.status == Note.Status.READY
+    assert not ollama  # there was nothing left to ask
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b"<html>",
+        b"[]",
+        b"{}",
+        b'{"embeddings": null}',
+        b'{"embeddings": [["x", 1]]}',
+        b'{"embeddings": [[NaN, 1]]}',
+        b'{"embeddings": [[Infinity, 1]]}',
+        b'{"embeddings": [[0, 0]]}',
+        b'{"embeddings": [[]]}',
+        b'{"embeddings": [[1, 0], [1, 0]]}',
+        # Only once they're stored, with fewer digits.
+        b'{"embeddings": [[1e39, 1, 1, 1, 1]]}',
+        b'{"embeddings": [[1e-60, 0, 0, 0, 0]]}',
+        b'{"embeddings": [[1e-30, 1e-30, 0, 0, 0]]}',
+        # The ones that are stored have five numbers.
+        b'{"embeddings": [[1, 2, 3]]}',
+    ],
+)
+def test_an_unusable_answer_from_ollama_is_worth_trying_again(
+    ada: ApiClient, searchable: Course, monkeypatch: pytest.MonkeyPatch, answer: bytes
+) -> None:
+    ollama_says(monkeypatch, httpx.Response(200, content=answer))
+    with pytest.raises(EmbeddingUnavailable):
+        embed_passages(["one"])
+    response = ada.get(f"/api/courses/{searchable.pk}/notes/search?q=stack")
+    assert response.status_code == 503
+
+
+def test_a_note_never_stores_vectors_of_another_size(
+    ada: ApiClient, searchable: Course, ollama: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    note = add_note(searchable, pdf("Another stack"), "pdf")
+    with monkeypatch.context() as patch:
+        ollama_says(patch, httpx.Response(200, json={"embeddings": [[1, 2, 3]]}))
+        with pytest.raises(EmbeddingUnavailable):
+            process_note(note.pk)
+    response = ada.get(f"/api/courses/{searchable.pk}/notes/search?q=stack")
+    assert response.status_code == 200
+    process_note(note.pk)
+    note.refresh_from_db()
+    assert note.status == Note.Status.READY
+
+
+def test_vectors_of_different_sizes_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    ollama_says(monkeypatch, httpx.Response(200, json={"embeddings": [[1, 0], [1]]}))
+    with pytest.raises(EmbeddingUnavailable):
+        embed_passages(["one", "two"])
 
 
 @pytest.mark.parametrize(
@@ -607,6 +696,25 @@ def test_changing_the_model_queues_notes_again(
 
 
 # Extraction
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reembed_can_redo_everything_after_the_same_model_changed(
+    ada: ApiClient, searchable: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = f"/api/courses/{searchable.pk}/notes/search?q=stack"
+
+    def longer(url: str, json: dict[str, Any], **kwargs: Any) -> httpx.Response:
+        vectors = [[*fake_vector(text), 1.0] for text in json["input"]]
+        return httpx.Response(200, json={"embeddings": vectors})
+
+    monkeypatch.setattr(httpx, "post", longer)
+    assert ada.get(path).status_code == 503
+    call_command("reembed")
+    assert ada.get(path).status_code == 503  # the name is the same, so nothing looks outdated
+    call_command("reembed", "--all")
+    run_worker()
+    assert "stack" in ada.get(path).json()[0]["text"]
 
 
 def test_reembed_recovers_notes_that_failed(searchable: Course, settings: Any) -> None:

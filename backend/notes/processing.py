@@ -63,7 +63,9 @@ def _embed_batch(note_id: int) -> bool:
     model = settings.EMBEDDING_MODEL
     waiting = Chunk.objects.filter(note_id=note_id).exclude(embedding_model=model)
     chunks = list(waiting.order_by("position")[:BATCH])
-    for chunk, vector in zip(chunks, embed_passages([c.text for c in chunks]), strict=True):
+    # None are left if a worker stopped just before it marked the note as ready.
+    vectors = embed_passages([c.text for c in chunks]) if chunks else []
+    for chunk, vector in zip(chunks, vectors, strict=True):
         chunk.embedding, chunk.embedding_model = vector, model
     # If the note was deleted meanwhile, its passages are gone and this changes nothing.
     Chunk.objects.bulk_update(chunks, ["embedding", "embedding_model"])

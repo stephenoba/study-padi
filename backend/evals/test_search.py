@@ -42,9 +42,13 @@ def test_answers_are_found(course: Course) -> None:
     print(f"  right passage first {first:.0%}, in the top 5 {top5:.0%}, MRR {mrr:.2f}")
     print(f"  best score, answerable {min(best_scores):.2f} to {max(best_scores):.2f}")
     print(f"  best score, off topic  {min(off):.2f} to {max(off):.2f}")
+    # The ranges touch, so no score separates them. Most answers still have to stand out.
+    clear = sum(score > max(off) for score in best_scores) / len(best_scores)
+    print(f"  answerable questions that score above every off-topic one: {clear:.0%}")
     assert top5 >= 0.95
     assert first >= 0.75
     assert mrr >= 0.85
+    assert clear >= 0.85
 
 
 def test_a_passage_with_instructions_gets_no_special_treatment(course: Course) -> None:
