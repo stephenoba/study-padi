@@ -12,6 +12,7 @@ type Reply = Answer | Promise<Answer>
 
 /** What pages load on the side. Used when a test sets no reply of its own. */
 const QUIET: [RegExp, Answer][] = [
+  [/^(POST|GET) \/courses\/\d+\/lessons\/(\d+\/)?estimate$/, [200, { model: 'gemma4:e4b', cost: null }]],
   [/^GET \/courses\/\d+\/lessons$/, [200, []]],
   [
     /^GET \/ai-settings$/,

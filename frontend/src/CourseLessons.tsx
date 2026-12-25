@@ -1,14 +1,17 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useRef } from 'react'
 import { Link, useNavigate } from 'react-router'
 
+import { useAgreement } from './agreement'
 import { useAISettings } from './ai'
-import type { LessonSummary } from './api'
+import { estimateLesson, type LessonSummary } from './api'
+import { CostDialog } from './CostDialog'
 import { focusIfLost } from './focus'
 import { startLesson, useLessons } from './lessons'
 import { LocalModelStatus } from './LocalModelStatus'
 import { modelName } from './models'
 import { Problem } from './Problem'
+import { currentUserId } from './session'
 
 const STATES: Record<LessonSummary['status'], string> = {
   writing: 'Being written…',
@@ -69,15 +72,16 @@ function NewLesson({ courseId }: { courseId: number }) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const { data: settings } = useAISettings()
-  const start = useMutation({ mutationFn: (topic: string) => startLesson(client, courseId, topic) })
+  const lesson = useAgreement({
+    estimate: async (topic: string) => estimateLesson(currentUserId(client), courseId, topic),
+    start: (topic, model) => startLesson(client, courseId, topic, model),
+    onStarted: ({ id }) => void navigate(`/courses/${courseId}/lessons/${id}`),
+  })
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const topic = (new FormData(event.currentTarget).get('topic') as string).trim()
-    if (!topic || start.isPending) return
-    start.mutate(topic, {
-      onSuccess: (lesson) => void navigate(`/courses/${courseId}/lessons/${lesson.id}`),
-    })
+    if (topic) lesson.begin(topic)
   }
 
   return (
@@ -99,8 +103,8 @@ function NewLesson({ courseId }: { courseId: number }) {
             />
           </div>
         </div>
-        <button type="submit" className="primary" aria-disabled={start.isPending}>
-          {start.isPending ? 'One moment…' : 'Write a lesson'}
+        <button type="submit" className="primary" aria-disabled={lesson.isPending}>
+          {lesson.isPending ? 'One moment…' : 'Write a lesson'}
         </button>
       </form>
       <p id={`${id}-hint`} className="note">
@@ -109,14 +113,24 @@ function NewLesson({ courseId }: { courseId: number }) {
           <>
             {' '}
             {modelName(settings.provider === 'openai' ? settings.openai_model : settings.ollama_model)}{' '}
-            writes it. <Link to="/settings">Change the model</Link>
+            writes it. {settings.provider === 'openai' && 'You see the cost before anything is sent to OpenAI. '}
+            <Link to="/settings">Change the model</Link>
           </>
         )}
       </p>
-      {start.error && (
+      {lesson.error && (
         <p className="alert" role="alert">
-          {start.error.message}
+          {lesson.error.message}
         </p>
+      )}
+      {lesson.asked && (
+        <CostDialog
+          {...lesson.asked}
+          topic={lesson.asked.values}
+          action="Write this lesson"
+          onAgree={lesson.agree}
+          onClose={lesson.forget}
+        />
       )}
       {settings?.provider === 'ollama' && <LocalModelStatus model={settings.ollama_model} quiet />}
     </>

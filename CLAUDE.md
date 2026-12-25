@@ -48,11 +48,12 @@ What follows from that:
 - **Lessons use Ollama locally or GPT** with the student's own API key, stored encrypted and never returned or logged. The choice and the key live in `backend/ai/`. Only `ai/openai.py` talks to OpenAI, and its errors never carry the request, which holds the key.
 - **Anything a model writes goes through `ai/writing.py`**, which uses the student's choice. Give it instructions, material and a JSON schema. Notes, topics and earlier answers go in the material, never in the instructions, and answers are checked with pydantic before they're saved.
 - **A lesson is written one part per job** (`backend/lessons/`), so students read while it's written and a retry goes on from there. Paragraphs store the ids of the passages they came from. The app only accepts ids it offered, and what the notes don't cover is shown as such.
-- **Students pick the model too:** GPT-6 Luna or GPT-6.1 Terra, Gemma 4 E4B or E2B. `backend/ai/models.py` lists them and `frontend/src/models.ts` describes them. Update prices and limits there, and `PRICES` in `backend/evals/test_lessons.py`, when they change. The first of each is the default until evals of real lessons say otherwise.
+- **Nothing costs a student money before they agree to it.** Anything GPT writes first gets an estimate (`backend/lessons/cost.py`), made without OpenAI, and the API refuses to start it unless the request names the model whose cost was agreed to (`agreed_model`). In the frontend, use `useAgreement` and `CostDialog`.
+- **Students pick the model too:** GPT-6 Luna or GPT-6.1 Terra, Gemma 4 E4B or E2B. `backend/ai/models.py` lists them and `frontend/src/models.ts` describes them. Update prices and limits there, and in `backend/ai/prices.py`, when they change. The first of each is the default until evals of real lessons say otherwise.
 - **Explanations behind an "i" use `InfoTip`**, which works with hover, keyboard and touch.
 - **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
-**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning. A settings page where students save their own OpenAI API key, choose a local or GPT model and download a local one. Lessons on a topic, with explanations and worked examples written from the notes.
+**Built:** a dashboard with a side menu, which only links to things that exist. Upload PDF, DOCX and PPTX notes to a course, read them in the background, and search them by meaning. A settings page where students save their own OpenAI API key, choose a local or GPT model and download a local one. Lessons on a topic, with explanations and worked examples written from the notes, and an estimate of the cost to agree to before GPT writes one.
 
 **Planned next,** in this order. Nothing here is built yet.
 

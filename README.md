@@ -77,6 +77,7 @@ Once a file has been read, the course page asks **What do you want to learn?** T
 
 - **It's written from your notes.** Each paragraph shows which passages it came from, and "Where this comes from" opens them. The app checks that those passages exist, but not that the model read them right, so check what matters. Worked examples may use made-up values, and say so.
 - **If your notes don't cover the topic, you're told so** instead of getting a made-up lesson. The model first judges the passages closest to it, and the lesson uses only those that are about the topic. Small models are sometimes wrong about this, so you can ask again or choose another model.
+- **GPT asks before it costs anything.** The app estimates the tokens and the price of each lesson and shows them first. Nothing is sent to OpenAI until the student agrees, and going on with a lesson that stopped asks again, for what is left. It's an estimate: OpenAI counts the exact number, and also charges for answers that can't be used and are asked for again. Local models are free, so they start at once.
 - **A local model has to be downloaded once.** The course page and Settings show a button for it, with the size. A download goes on after you close the page, and picks up where it stopped if it's interrupted.
 - **If writing stops,** because of a spending limit for example, what's written stays. "Try again" goes on from there, with the model chosen at that time.
 
@@ -93,7 +94,7 @@ Once a file has been read, the course page asks **What do you want to learn?** T
 | GPT | `gpt-6-luna` (default for GPT) | OpenAI credit, from $5 | About 1 US cent a lesson. Guesses more often |
 | GPT | `gpt-6.1-terra` | OpenAI credit, from $5 | About 8 US cents a lesson. More careful |
 
-The "i" next to each model says more. Costs are estimates, and memory figures are suggestions. "Compare models on lessons" below measures both quality and cost. To offer another model, add it to `backend/ai/models.py`, with a migration, and to `frontend/src/api.ts` and `frontend/src/models.ts`.
+The "i" next to each model says more. Costs are estimates, and memory figures are suggestions. "Compare models on lessons" below measures both quality and cost. To offer another model, add it to `backend/ai/models.py`, with a migration, to `backend/ai/prices.py` if it costs money, and to `frontend/src/api.ts` and `frontend/src/models.ts`.
 
 - A key is checked with OpenAI before it's saved, by asking for the list of models. That needs an internet connection and is free.
 - Keys are stored encrypted, and the app never shows them again. Remove one there at any time.

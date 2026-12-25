@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, RootModel, ValidationError, field_validat
 
 from ai.answers import UnusableAnswer, WriterRefused, WriterUnavailable
 from ai.writing import write
+from courses.models import Course
 from lessons.models import Lesson, LessonPart
 from lessons.prompts import (
     INSTRUCTIONS,
@@ -91,7 +92,7 @@ def write_next(lesson_id: int) -> bool:
 
 
 def _plan(lesson: Lesson) -> bool:
-    found = _find(lesson)
+    found = find(lesson.course, lesson.topic)
     # Asked on its own, because models that plan at the same time make a lesson of anything.
     texts = [passage.text for passage in found]
     about = material(texts, topic=lesson.topic)
@@ -152,7 +153,7 @@ def _ids(numbers: list[int], passages: list[Chunk]) -> list[int]:
     return [passages[n - 1].pk for n in dict.fromkeys(numbers)]
 
 
-def _tokens(text: str) -> float:
+def tokens(text: str) -> float:
     """About how many tokens a text is, rather too many than too few.
 
     English has about four letters in one. Digits, signs and other scripts can take one each.
@@ -160,9 +161,10 @@ def _tokens(text: str) -> float:
     return sum(0.35 if c.isascii() and (c.isalpha() or c.isspace()) else 1 for c in text)
 
 
-def _find(lesson: Lesson) -> list[Chunk]:
+def find(course: Course, topic: str) -> list[Chunk]:
+    """The passages closest to a topic, as many as fit. The first step of every lesson."""
     try:
-        passages = search(lesson.course, lesson.topic, PASSAGES)
+        passages = search(course, topic, PASSAGES)
     except EmbeddingUnavailable as error:
         raise SearchUnavailable("The search model isn't available") from error
     except OutdatedEmbeddings:
@@ -179,7 +181,7 @@ def _find(lesson: Lesson) -> list[Chunk]:
     # Ollama would cut off what doesn't fit without a word. The best ones come first.
     room: float = BUDGET
     for n, passage in enumerate(passages):
-        room -= _tokens(passage.text)
+        room -= tokens(passage.text)
         if room < 0:
             return passages[: max(1, n)]
     return passages

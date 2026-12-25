@@ -22,6 +22,7 @@ export interface ModelInfo {
  * - Download sizes: ollama.com/library/gemma4. Memory is our suggestion.
  *
  * The cost of a lesson is an estimate: six requests, each with 4,000 tokens in and 2,000 out.
+ * backend/lessons/cost.py makes a closer one for each lesson, which students agree to first.
  * backend/evals/test_lessons.py measures it, and how well each model writes.
  */
 export const MODELS: Record<Provider, ModelInfo[]> = {
@@ -66,6 +67,13 @@ export const MODELS: Record<Provider, ModelInfo[]> = {
       weaknesses: 'The least capable here. Expect simpler explanations and more mistakes on hard topics.',
     },
   ],
+}
+
+/** Dollars in words, never less than it is. */
+export function cents(dollars: number) {
+  const amount = Math.ceil(Number((dollars * 100).toFixed(3)))
+  if (dollars < 0.01) return 'less than 1 US cent'
+  return amount === 1 ? '1 US cent' : `${amount} US cents`
 }
 
 /** What a model is called, even if it's no longer offered. */

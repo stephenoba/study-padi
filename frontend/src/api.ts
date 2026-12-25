@@ -71,6 +71,20 @@ export interface Lesson extends LessonSummary {
   parts: LessonPart[]
 }
 
+/** In US dollars. */
+export interface Cost {
+  input_tokens: number
+  output_tokens: number
+  dollars: number
+  max_dollars: number
+}
+
+export interface Estimate {
+  model: string
+  /** None if it's free. */
+  cost: Cost | null
+}
+
 export interface LessonPart {
   kind: 'explanation' | 'example'
   heading: string
@@ -285,11 +299,30 @@ export const getLessons = async (courseId: number) =>
 export const getLesson = async (courseId: number, lessonId: number) =>
   (await send(`/courses/${courseId}/lessons/${lessonId}`)) as Lesson
 
-export const createLesson = async (userId: number, courseId: number, topic: string) =>
-  (await change('POST', `/courses/${courseId}/lessons`, { topic }, drawnFor(userId))) as LessonSummary
+/** Nothing is sent to OpenAI for this. */
+export const estimateLesson = async (userId: number, courseId: number, topic: string) =>
+  (await change('POST', `/courses/${courseId}/lessons/estimate`, { topic }, drawnFor(userId))) as Estimate
 
-export const retryLesson = (userId: number, courseId: number, lessonId: number) =>
-  change('POST', `/courses/${courseId}/lessons/${lessonId}/retry`, {}, drawnFor(userId))
+/** What is left of a lesson that stopped. */
+export const estimateRest = async (courseId: number, lessonId: number) =>
+  (await send(`/courses/${courseId}/lessons/${lessonId}/estimate`)) as Estimate
+
+/** `agreedModel` is the one whose cost the student agreed to, or a free one. */
+export const createLesson = async (userId: number, courseId: number, topic: string, agreedModel: string) =>
+  (await change(
+    'POST',
+    `/courses/${courseId}/lessons`,
+    { topic, agreed_model: agreedModel },
+    drawnFor(userId),
+  )) as LessonSummary
+
+export const retryLesson = (userId: number, courseId: number, lessonId: number, agreedModel: string) =>
+  change(
+    'POST',
+    `/courses/${courseId}/lessons/${lessonId}/retry`,
+    { agreed_model: agreedModel },
+    drawnFor(userId),
+  )
 
 export async function deleteLesson(userId: number, courseId: number, lessonId: number) {
   try {

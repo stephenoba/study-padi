@@ -27,14 +27,14 @@ export const useLesson = (courseId: number, lessonId: number) =>
         : false,
   })
 
-export async function startLesson(client: QueryClient, courseId: number, topic: string) {
-  const lesson = await createLesson(currentUserId(client), courseId, topic)
+export async function startLesson(client: QueryClient, courseId: number, topic: string, model: string) {
+  const lesson = await createLesson(currentUserId(client), courseId, topic, model)
   void client.invalidateQueries({ queryKey: lessonsKey(courseId) })
   return lesson
 }
 
-export async function goOn(client: QueryClient, courseId: number, lesson: Lesson) {
-  await retryLesson(currentUserId(client), courseId, lesson.id)
+export async function goOn(client: QueryClient, courseId: number, lesson: Lesson, model: string) {
+  await retryLesson(currentUserId(client), courseId, lesson.id, model)
   await client.invalidateQueries({ queryKey: lessonsKey(courseId) })
 }
 

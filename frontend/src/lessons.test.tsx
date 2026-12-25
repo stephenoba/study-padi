@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
+import { cents } from './models'
 import { setUser } from './session'
 import { fakeApi, renderApp } from './test/app'
 
@@ -79,7 +80,7 @@ test('ask for a lesson, and read each part as soon as it is written', async () =
   await app.user.click(screen.getByRole('button', { name: 'Write a lesson' }))
   await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Stacks' })).toHaveFocus())
   const sent = calls.find((call) => call.key === 'POST /courses/7/lessons')
-  expect(sent).toMatchObject({ body: { topic: 'Stacks' }, csrf: 'test-token', user: '1' })
+  expect(sent).toMatchObject({ body: { topic: 'Stacks', agreed_model: 'gemma4:e4b' }, csrf: 'test-token', user: '1' })
 
   await status(/Gemma 4 E4B is reading your notes and planning/)
   await status('Gemma 4 E4B is writing part 2 of 2…')
@@ -156,6 +157,100 @@ test('GPT needs no download', async () => {
   renderApp('/courses/7')
   expect(await screen.findByText(/GPT-6 Luna writes it/)).toBeInTheDocument()
   expect(calls.some((call) => call.key.endsWith('/local-models'))).toBe(false)
+})
+
+const estimate = (model = 'gpt-6-luna', dollars = 0.0084): Answer => [
+  200,
+  { model, cost: { input_tokens: 24_010, output_tokens: 12_000, dollars, max_dollars: dollars * 2.4 } },
+]
+const posts = (calls: { key: string }[]) =>
+  calls.filter((call) => call.key === 'POST /courses/7/lessons' || call.key.endsWith('/retry'))
+
+test('GPT starts only after its cost was agreed to', async () => {
+  const calls = fakeApi({
+    ...signedIn,
+    'GET /ai-settings': [200, settings('openai')],
+    'POST /courses/7/lessons/estimate': estimate(),
+    'POST /courses/7/lessons': [201, summary('writing')],
+    [`GET ${page}`]: [200, lesson('ready', [written])],
+  })
+  const app = renderApp('/courses/7')
+  await app.user.type(await screen.findByLabelText('What do you want to learn?'), ' Stacks {Enter}')
+  const name = 'Write this lesson with GPT-6 Luna?'
+  const dialog = await screen.findByRole('dialog', { name })
+  expect(dialog).toHaveAccessibleDescription(/We estimate less than 1 US cent.*Nothing has been sent/)
+  expect(within(dialog).getByText('Stacks')).toBeInTheDocument()
+  expect(dialog).toHaveTextContent('Tokens to readAbout 24,100')
+  expect(dialog).toHaveTextContent('Tokens to writeAbout 12,000')
+  expect(dialog).toHaveTextContent('as long as it can be3 US cents')
+  expect(calls.find((call) => call.key.endsWith('/estimate'))).toMatchObject({ body: { topic: 'Stacks' }, user: '1' })
+
+  await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('What do you want to learn?')).toHaveValue(' Stacks ')
+  expect(posts(calls)).toEqual([])
+
+  await app.user.click(screen.getByRole('button', { name: 'Write a lesson' }))
+  await app.user.click(await screen.findByRole('button', { name: 'Agree and write this lesson' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Stacks' })).toBeInTheDocument()
+  expect(posts(calls)).toHaveLength(1)
+  expect(posts(calls)[0]).toMatchObject({ body: { topic: 'Stacks', agreed_model: 'gpt-6-luna' } })
+})
+
+test('a model changed in another tab is refused, and asked about the next time', async () => {
+  const calls = fakeApi({
+    ...signedIn,
+    'POST /courses/7/lessons/estimate': [estimate(), estimate('gpt-6.1-terra', 0.084)],
+    'POST /courses/7/lessons': [409, { detail: 'This model costs money.' }],
+  })
+  const app = renderApp('/courses/7')
+  await app.user.type(await screen.findByLabelText('What do you want to learn?'), 'Stacks{Enter}')
+  await app.user.click(await screen.findByRole('button', { name: /^Agree/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('This model costs money.')
+  await app.user.click(screen.getByRole('button', { name: 'Write a lesson' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Write this lesson with GPT-6.1 Terra?' })
+  expect(dialog).toHaveTextContent('We estimate 9 US cents.')
+  expect(posts(calls)).toHaveLength(1)
+})
+
+test('going on with a lesson asks about the cost of the rest', async () => {
+  const calls = fakeApi({
+    ...signedIn,
+    [`GET ${page}`]: [
+      [200, lesson('failed', [written, unwritten], 'It stopped.')],
+      [200, lesson('writing', [written, unwritten])],
+    ],
+    [`GET ${page}/estimate`]: estimate(),
+    [`POST ${page}/retry`]: [202],
+  })
+  const app = renderApp(page)
+  await app.user.click(await screen.findByRole('button', { name: 'Try again' }))
+  await screen.findByRole('dialog', { name: 'Finish this lesson with GPT-6 Luna?' })
+  expect(posts(calls)).toEqual([])
+  await app.user.click(screen.getByRole('button', { name: /^Agree/ }))
+  expect(await status(/is writing part 2 of 2/)).toHaveFocus()
+  expect(posts(calls)[0]).toMatchObject({ body: { agreed_model: 'gpt-6-luna' } })
+})
+
+test('an estimate that cannot be made says why, and starts nothing', async () => {
+  const calls = fakeApi({
+    ...signedIn,
+    'POST /courses/7/lessons/estimate': [503, { detail: "Your notes can't be searched right now." }],
+  })
+  const app = renderApp('/courses/7')
+  await app.user.type(await screen.findByLabelText('What do you want to learn?'), 'Stacks{Enter}')
+  expect(await screen.findByRole('alert')).toHaveTextContent("can't be searched")
+  expect(posts(calls)).toEqual([])
+})
+
+test.each([
+  [0.0084, 'less than 1 US cent'],
+  [0.01, '1 US cent'],
+  [0.0101, '2 US cents'],
+  [0.07, '7 US cents'], // 7.000000000000001 cents
+  [0.217, '22 US cents'],
+])('%s dollars is %s', (dollars, words) => {
+  expect(cents(dollars)).toBe(words)
 })
 
 test('a lesson that cannot be started says why', async () => {
